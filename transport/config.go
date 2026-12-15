@@ -53,17 +53,17 @@ type configFile struct {
 }
 
 type baseConfig struct {
-	Listen            string   `toml:"listen"`
+	Listen            string          `toml:"listen"`
 	RelayServers      relayServerList `toml:"relay_servers"`
-	RendezvousServers []string `toml:"rendezvous_servers"`
-	ConfigSerial      int32    `toml:"config_serial"`
-	HTTPPort          int      `toml:"http_port"`
-	NATPort           int      `toml:"nat_port"`
-	IDPort            int      `toml:"id_port"`
-	RelayPort         int      `toml:"relay_port"`
-	WebSocketPort     int      `toml:"websocket_port"`
-	WebAPIPort        int      `toml:"web_api_port"`
-	DataDirectory     string   `toml:"data_dir"`
+	RendezvousServers []string        `toml:"rendezvous_servers"`
+	ConfigSerial      int32           `toml:"config_serial"`
+	HTTPPort          int             `toml:"http_port"`
+	NATPort           int             `toml:"nat_port"`
+	IDPort            int             `toml:"id_port"`
+	RelayPort         int             `toml:"relay_port"`
+	WebSocketPort     int             `toml:"websocket_port"`
+	WebAPIPort        int             `toml:"web_api_port"`
+	DataDirectory     string          `toml:"data_dir"`
 }
 
 type relayServerList []string
@@ -172,7 +172,7 @@ func loadConfig() (RuntimeConfig, error) {
 	}
 	file := configFile{
 		Base: baseConfig{
-			Listen: config.Bind,
+			Listen:   config.Bind,
 			HTTPPort: config.HTTPPort, NATPort: config.NATPort, IDPort: config.IDPort,
 			RelayPort: config.RelayPort, WebSocketPort: config.WebSocketPort, WebAPIPort: config.WebAPIPort,
 			DataDirectory: config.DataDirectory,
@@ -193,7 +193,7 @@ func loadConfig() (RuntimeConfig, error) {
 		return config, fmt.Errorf("parse config %s: %w", path, err)
 	}
 	config = RuntimeConfig{
-		Bind: file.Base.Listen,
+		Bind:         file.Base.Listen,
 		RelayServers: []string(file.Base.RelayServers), RendezvousServers: file.Base.RendezvousServers, ConfigSerial: file.Base.ConfigSerial,
 		AlwaysUseRelay: file.Extra.AlwaysUseRelay, UDPReceiveBuffer: file.Extra.UDPReceiveBuffer,
 		SingleBandwidth: file.Extra.SingleBandwidth, TotalBandwidth: file.Extra.TotalBandwidth, Blocklist: file.Extra.Blocklist,
