@@ -10,7 +10,7 @@ permissions:
 jobs:
   build:
     name: Build for ${{ matrix.nickname }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:
@@ -24,15 +24,16 @@ jobs:
           - tag: "CC=gcc"
             nickname: "linux-glibc-amd64"
           - tag: "CGO_ENABLED=0"
-            nickname: "linux-amd64-nocgo"
+            nickname: "linux-amd64"
           - tag: "CGO_ENABLED=0 GOARCH=arm64 GOARM64=v9.2"
-            nickname: "linux-arm64v9.2-nocgo"
+            nickname: "linux-arm64v9.2"
           - tag: "CGO_ENABLED=0 GOARCH=arm64"
-            nickname: "linux-arm64-nocgo"
-          - tag: "CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 GOARM64=v8.5,crypto"
-            nickname: "darwin-arm64v8.5-crypto-nocgo"
-          - tag: "CGO_ENABLED=0 GOOS=windows GOARCH=amd64 GOAMD64=v4"
-            nickname: "windows-amd64v4-nocgo.exe"
+            nickname: "linux-arm64"
+          - tag: "CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 GOARM64=v8.5,crypto"
+            nickname: "darwin-arm64v8.5-cgo"
+            runner: macos-latest
+          - tag: "CGO_ENABLED=1 GOOS=windows GOARCH=amd64 GOAMD64=v4 CC=x86_64-w64-mingw32-gcc"
+            nickname: "windows-amd64v4-cgo.exe"
 
     steps:
       - name: Checkout
@@ -50,6 +51,13 @@ jobs:
         run: |
           VERSION=$(grep 'const Version' command/version.go | cut -d'"' -f2)
           echo "version=$VERSION" >> $GITHUB_OUTPUT
+      
+
+      - name: Install dependencies
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install gcc-mingw-w64-x86-64
 
       - name: Build!
         shell: bash
