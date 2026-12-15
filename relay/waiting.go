@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-const relayWaitTimeout = time.Minute
+const relayWaitTimeout = 30 * time.Second
 
 type waitingPeer struct {
 	writer  *transport.Writer

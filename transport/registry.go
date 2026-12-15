@@ -14,6 +14,8 @@ var (
 	cacheTimeOut = time.Minute
 )
 
+const PeerOnlineTimeout = 30 * time.Second
+
 func GetWriter(key, writerType string) (*Writer, error) {
 	value, _ := cache.Get(ctx, writerType+key)
 	if value != nil {
@@ -25,7 +27,7 @@ func GetWriter(key, writerType string) (*Writer, error) {
 }
 
 func addWriter(key, writerType string, writer *Writer) {
-	timeout := cacheTimeOut
+	timeout := PeerOnlineTimeout
 	if writerType == tcp {
 		timeout = 0
 	}

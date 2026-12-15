@@ -231,9 +231,7 @@ bucket allows a small 32 KiB burst. Defaults preserve this project's previous
 unlimited throughput; upstream defaults are 128/1024 Mb/s.
 
 Configuration changes take effect after service restart/reload. The server does
-not expose the upstream plaintext runtime management console. See
-[the upstream comparison](docs/upstream-comparison.md) for implemented features
-and remaining differences.
+not expose the upstream plaintext runtime management console.
 
 Generate a separate key pair or validate an existing one without changing the
 server's stored identity:

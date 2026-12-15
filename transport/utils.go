@@ -2,6 +2,7 @@ package transport
 
 import (
 	"net"
+	"net/netip"
 	"os"
 	"strconv"
 	"strings"
@@ -24,7 +25,8 @@ func InSameSubnet(ip1Str, ip2Str, maskStr string) bool {
 }
 
 func InSubnet(ip string) bool {
-	if !(strings.HasPrefix(ip, "192.168.") || strings.HasPrefix(ip, "10.") || strings.HasPrefix(ip, "172.")) {
+	remote, ok := parsePrivateIP(ip)
+	if !ok {
 		return false
 	}
 	interfaces, err := net.Interfaces()
@@ -35,16 +37,33 @@ func InSubnet(ip string) bool {
 		addrs, _ := iface.Addrs()
 		for _, addr := range addrs {
 			if ipNet, ok := addr.(*net.IPNet); ok {
-				localIP := ipNet.IP.String()
-				if strings.HasPrefix(localIP, "192.168.") || strings.HasPrefix(localIP, "10.") || strings.HasPrefix(localIP, "172.") {
-					if InSameSubnet(localIP, ip, net.IP(ipNet.Mask).String()) {
-						return true
+				prefix, err := netip.ParsePrefix(ipNet.String())
+				if err != nil {
+					continue
+				}
+				if prefix.Addr().Is4In6() {
+					if prefix.Bits() < 96 {
+						continue
 					}
+					prefix = netip.PrefixFrom(prefix.Addr().Unmap(), prefix.Bits()-96)
+				}
+				local, ok := parsePrivateIP(prefix.Addr().String())
+				if ok && local.Is4() == remote.Is4() && prefix.Masked().Contains(remote) {
+					return true
 				}
 			}
 		}
 	}
 	return false
+}
+
+func parsePrivateIP(value string) (netip.Addr, bool) {
+	address, err := netip.ParseAddr(strings.Trim(value, "[]"))
+	if err != nil {
+		return netip.Addr{}, false
+	}
+	address = address.Unmap()
+	return address, address.IsPrivate()
 }
 
 func GetHostPort(addr string) (string, uint64) {

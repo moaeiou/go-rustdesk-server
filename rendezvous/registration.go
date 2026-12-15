@@ -13,6 +13,10 @@ var (
 
 func RendezvousMessageRegisterPeer(req *protocol.RegisterPeer, writer *transport.Writer) *protocol.RegisterPeerResponse {
 	response := &protocol.RegisterPeerResponse{}
+	if !protocol.ValidPeerID(req.GetId()) {
+		transport.Warn("reject invalid peer id of length %d from %s", len(req.GetId()), writer.GetAddrStr())
+		return response
+	}
 	value, found := memoryPeerMap.Load(req.GetId())
 	if !found {
 		response.RequestPk = true
@@ -35,7 +39,8 @@ func RendezvousMessageRegisterPeer(req *protocol.RegisterPeer, writer *transport
 
 func RendezvousMessageRegisterPk(req *protocol.RegisterPk, writer *transport.Writer) *protocol.RegisterPkResponse {
 	response := &protocol.RegisterPkResponse{Result: protocol.RegisterPkResponse_SERVER_ERROR}
-	if len(req.GetId()) < 6 {
+	if len(req.GetId()) < 6 || !protocol.ValidPeerID(req.GetId()) {
+		transport.Warn("reject invalid peer id of length %d from %s", len(req.GetId()), writer.GetAddrStr())
 		response.Result = protocol.RegisterPkResponse_UUID_MISMATCH
 		return response
 	}

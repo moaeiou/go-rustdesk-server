@@ -6,7 +6,7 @@ import (
 	"runtime/debug"
 )
 
-const Version = "3.1.4"
+const Version = "3.1.5"
 
 func PrintVersion() {
 	fmt.Printf("Go-RustDesk-Server V%s\n\n", Version)

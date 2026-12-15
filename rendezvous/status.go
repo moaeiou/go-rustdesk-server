@@ -21,11 +21,14 @@ func RendezvousMessageConfigureUpdate(req *protocol.ConfigUpdate) {
 func RendezvousMessageOnlineRequest(req *protocol.OnlineRequest) *protocol.OnlineResponse {
 	states := make([]byte, (len(req.GetPeers())+7)/8)
 	for i, peerID := range req.GetPeers() {
+		if !protocol.ValidPeerID(peerID) {
+			continue
+		}
 		var peer *Peer
 		if value, ok := memoryPeerMap.Load(peerID); ok {
 			peer = value.(*Peer)
 		}
-		if peer != nil && peer.LastRegTime != nil && time.Since(*peer.LastRegTime) < 30*time.Second {
+		if peer != nil && peer.LastRegTime != nil && time.Since(*peer.LastRegTime) < transport.PeerOnlineTimeout {
 			states[i/8] |= 0x01 << (7 - i%8)
 		}
 	}

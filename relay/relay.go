@@ -65,10 +65,11 @@ func handlerMsg(msg []byte, writer *transport.Writer, waiting *waitingPool) {
 			return
 		}
 		uuid := rr.GetUuid()
-		transport.Info("RELAY uuid %s from %s %s", uuid, writer.GetAddrStr(), protocol.DecodeAddr(rr.SocketAddr))
-		if uuid == "" {
+		if !protocol.ValidRelayUUID(uuid) {
+			transport.Warn("reject invalid relay UUID from %s", writer.GetAddrStr())
 			return
 		}
+		transport.Info("RELAY uuid %s from %s %s", uuid, writer.GetAddrStr(), protocol.DecodeAddr(rr.SocketAddr))
 		writer.Detach()
 		w := waiting.match(uuid, writer)
 		if w == nil {

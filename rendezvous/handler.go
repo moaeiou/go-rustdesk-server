@@ -23,6 +23,10 @@ func handlerMsg(msg []byte, writer *transport.Writer) {
 		return
 	}
 	msgType := reflect.TypeOf(envelope.Union).String()
+	if writer.Type() == transport.UDP && rejectedOnUDP(msgType) {
+		transport.Warn("ignore %s over UDP from %s", msgType, writer.GetAddrStr())
+		return
+	}
 	transport.Info("RX type %s from %s %s", msgType, writer.Type(), writer.GetAddrStr())
 	var response proto.Message
 	switch msgType {
@@ -93,5 +97,19 @@ func handlerMsg(msg []byte, writer *transport.Writer) {
 	if response != nil {
 		transport.Info("TX response to %s %s", writer.Type(), writer.GetAddrStr())
 		writer.SendMsg(response)
+	}
+}
+
+func rejectedOnUDP(messageType string) bool {
+	switch messageType {
+	case protocol.TypeRendezvousMessagePunchHoleRequest,
+		protocol.TypeRendezvousMessagePunchHoleSent,
+		protocol.TypeRendezvousMessageLocalAddr,
+		protocol.TypeRendezvousMessageRequestRelay,
+		protocol.TypeRendezvousMessageRelayResponse,
+		protocol.TypeRendezvousMessageOnlineRequest:
+		return true
+	default:
+		return false
 	}
 }

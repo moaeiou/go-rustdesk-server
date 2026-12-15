@@ -57,7 +57,11 @@ func (w *Writer) Write(payload []byte) (int, error) {
 }
 
 func (w *Writer) SetKey(key string) {
-	_ = cache.Set(ctx, w._type+key, w, cacheTimeOut)
+	timeout := cacheTimeOut
+	if w._type == udp {
+		timeout = PeerOnlineTimeout
+	}
+	_ = cache.Set(ctx, w._type+key, w, timeout)
 	w.mu.Lock()
 	w.key = key
 	w.mu.Unlock()
