@@ -45,8 +45,11 @@ func loadPeers() error {
 }
 
 func storePeersInMemory(peers []*Peer) {
+	// Allow one client heartbeat after restart. Persisted addresses are not live routes.
+	deadline := time.Now().Add(16 * time.Second)
 	for _, peer := range peers {
 		if peer != nil && peer.ID != "" {
+			peer.startup = &startupRegistration{ready: make(chan struct{}), deadline: deadline}
 			memoryPeerMap.Store(peer.ID, peer)
 		}
 	}

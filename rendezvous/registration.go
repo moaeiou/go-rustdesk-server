@@ -32,8 +32,7 @@ func RendezvousMessageRegisterPeer(req *protocol.RegisterPeer, writer *transport
 	if changed {
 		updated.IP = writer.GetAddr().GetIP()
 	}
-	memoryPeerMap.Store(updated.ID, &updated)
-	writer.SetKey(req.GetId())
+	publishRegistration(&updated, writer)
 	return response
 }
 
@@ -63,30 +62,27 @@ func RendezvousMessageRegisterPk(req *protocol.RegisterPk, writer *transport.Wri
 		}
 		response.Result = protocol.RegisterPkResponse_OK
 	}
-	oldWriter, err := transport.GetWriter(req.GetId(), transport.UDP)
-	addressChanged := err == nil && oldWriter.GetAddrStr() != writer.GetAddrStr()
-	if addressChanged && peer != nil {
-		updated := *peer
-		updated.IP = writer.GetAddr().GetIP()
-		peer = &updated
-		memoryPeerMap.Store(updated.ID, peer)
-		writer.SetKey(peer.ID)
+	if peer != nil && !changing && peer.ID != req.Id {
+		response.Result = protocol.RegisterPkResponse_ID_EXISTS
+		return response
 	}
-	dirty := addressChanged || changing || peer == nil
-	if dirty {
-		uid := ""
-		if peer != nil {
-			uid = peer.Uid
-		}
-		now := time.Now()
-		peer = &Peer{Uid: uid, ID: req.Id, UUID: string(req.Uuid), PK: req.Pk, LastRegTime: &now, IP: writer.GetAddr().GetIP()}
-		memoryPeerMap.Store(peer.ID, peer)
-		if lookupID != peer.ID {
-			memoryPeerMap.Delete(lookupID)
-		}
-		response.Result = protocol.RegisterPkResponse_OK
-		writer.SetKey(req.GetId())
+	now := time.Now()
+	ip := writer.GetAddr().GetIP()
+	dirty := peer == nil || changing || peer.IP != ip
+	updated := Peer{}
+	if peer != nil {
+		updated = *peer
 	}
+	updated.ID = req.Id
+	updated.IP = ip
+	updated.LastRegTime = &now
+	updated.UUID = string(req.Uuid)
+	updated.PK = req.Pk
+	if lookupID != req.Id {
+		memoryPeerMap.Delete(lookupID)
+	}
+	publishRegistration(&updated, writer)
+	response.Result = protocol.RegisterPkResponse_OK
 	if dirty {
 		if err := savePeers(); err != nil {
 			transport.Error("save peers: %v", err)
@@ -109,4 +105,17 @@ func findPeer(id, uuid string) *Peer {
 		return true
 	})
 	return result
+}
+
+// Registration runs serially on the UDP reader. Refresh the live route even
+// when the public key and persisted peer record have not changed.
+func publishRegistration(peer *Peer, writer *transport.Writer) {
+	startup := peer.startup
+	peer.startup = nil
+	memoryPeerMap.Store(peer.ID, peer)
+	writer.SetKey(peer.ID)
+	if startup != nil {
+		close(startup.ready)
+		transport.Info("Restored UDP registration id=%s", peer.ID)
+	}
 }

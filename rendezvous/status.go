@@ -3,7 +3,6 @@ package rendezvous
 import (
 	"go-rustdesk-server/protocol"
 	"go-rustdesk-server/transport"
-	"time"
 )
 
 func RendezvousMessageSoftwareUpdate(_ *protocol.SoftwareUpdate) *protocol.SoftwareUpdate {
@@ -24,11 +23,10 @@ func RendezvousMessageOnlineRequest(req *protocol.OnlineRequest) *protocol.Onlin
 		if !protocol.ValidPeerID(peerID) {
 			continue
 		}
-		var peer *Peer
-		if value, ok := memoryPeerMap.Load(peerID); ok {
-			peer = value.(*Peer)
+		if _, known := memoryPeerMap.Load(peerID); !known {
+			continue
 		}
-		if peer != nil && peer.LastRegTime != nil && time.Since(*peer.LastRegTime) < transport.PeerOnlineTimeout {
+		if _, err := transport.GetWriter(peerID, transport.UDP); err == nil {
 			states[i/8] |= 0x01 << (7 - i%8)
 		}
 	}
