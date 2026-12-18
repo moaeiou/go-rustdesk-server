@@ -126,10 +126,23 @@ type pacedWriter struct {
 	budget *relayBudget
 }
 
+// Limit each raw write to 10 ms of the tighter bandwidth allowance.
+// This is a maximum, never wait for more input to fill a chunk.
+func relayChunkSize(single, total int64) int {
+	size := 32 * 1024
+	for _, rate := range []int64{single, total} {
+		if rate > 0 && rate <= int64(size/1250) {
+			size = min(size, int(rate)*1250)
+		}
+	}
+	return size
+}
+
 func (w pacedWriter) Write(data []byte) (int, error) {
 	total := 0
 	for len(data) > 0 {
-		n := min(len(data), 32*1024)
+		limit := w.budget.speed(time.Now(), 0)
+		n := min(len(data), relayChunkSize(limit, Config.TotalBandwidth))
 		if err := w.budget.wait(n); err != nil {
 			return total, err
 		}

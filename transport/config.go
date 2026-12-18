@@ -162,7 +162,7 @@ func loadConfig() (RuntimeConfig, error) {
 		MaxConnections:  4096,
 		MaxFrameSize:    16 << 20,
 		EnforceKey:      true,
-		RelayBufferSize: 256 << 10,
+		RelayBufferSize: 0,
 	}
 	path, required := configPath()
 	data, err := os.ReadFile(path)

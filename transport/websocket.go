@@ -149,6 +149,10 @@ func (w *Writer) copyMessages(peer *Writer) {
 			} else {
 				data, err = readSessionFrame(reader)
 			}
+			// Like hbbr, consume empty framed keepalives locally.
+			if err == nil && len(data) == 0 {
+				continue
+			}
 			if err == nil {
 				err = budget.wait(len(data))
 				if err == nil {
