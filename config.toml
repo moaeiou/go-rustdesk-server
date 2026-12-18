@@ -32,8 +32,7 @@ rendezvous_servers = []
 # 如需为同一中继分别指定 IPv4 和 IPv6 地址，可改用下面这组配置。
 # dual_stack_relay = true
 # relay_servers = [
-#     "123.56.57.20:21117",
-#     "[2408:400a:7cc:5000:e25d:c9b8:35a3:6430]:21117"
+#     "1.0.0.1:21117"
 # ]
 
 [extra]
