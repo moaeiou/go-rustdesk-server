@@ -55,7 +55,7 @@ chown -R rustdesk:rustdesk /etc/go-rustdesk-server/
 然后写入服务文件：
 
 ```bash
-sudo cat <<'EOF' > /etc/systemd/system/go-rustdesk-server.service
+sudo cat <<'EOF' > /usr/lib/systemd/system/go-rustdesk-server.service
 [Unit]
 Description=Go RustDesk Server
 Documentation=https://github.com/moaeiou/go-rustdesk-server
@@ -72,21 +72,24 @@ RestartSec=5
 [Install]
 WantedBy=multi-user.target
 EOF
+chmod +x /usr/lib/systemd/system/go-rustdesk-server.service
 ```
 
 重新加载 systemd，启用并立即启动服务：
 
 ```bash
-sudo systemctl daemon-reload
-sudo systemctl enable --now go-rustdesk-server
+systemctl daemon-reload
+systemctl enable go-rustdesk-server
 ```
 
 查看服务状态和日志：
 
 ```bash
-sudo systemctl status go-rustdesk-server
-sudo journalctl -u go-rustdesk-server -f
+systemctl status go-rustdesk-server
+journalctl -u go-rustdesk-server -f
 ```
+
+如果你需要自动运行，请将上面的start换成enable，执行一次即可。
 
 ## ⚖️ 许可证
 
