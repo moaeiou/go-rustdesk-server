@@ -50,7 +50,7 @@ jobs:
           echo "version=$VERSION" >> $GITHUB_OUTPUT
 
       - name: Install dependencies
-        if: matrix.dickname='windows-amd64v4-cgo.exe'
+        if: matrix.dickname == 'windows-amd64v4-cgo.exe'
         shell: bash
         run: |
           sudo apt-get update

@@ -15,40 +15,62 @@
 
 ## 🚀 快速开始
 
+和rustdesk文档一致，默认需要空出下列端口。
+
+```txt
+tcp 21114-21119
+udp 21116
+```
+
 ### 直接运行
 
-1. 下载并解压发布包，进入包含可执行文件和 `config.toml` 的目录。
-2. 为可执行文件添加执行权限（Windows 用户可跳过此步骤）：
+1. 下载发布包，进入包含可执行文件和 `config.toml` 的目录。
 
-   ```bash
-   chmod +x go-rustdesk-server
-   ```
+2. 为可执行文件添加执行权限（Windows 用户可跳过此步骤）：
+```bash
+chmod +x go-rustdesk-server
+```
 
 3. 使用配置文件启动服务：
+```bash
+./go-rustdesk-server run -c ./config.toml
+```
 
-   ```bash
-   ./go-rustdesk-server run -c ./config.toml
-   ```
+按 `Ctrl+C` 可停止服务。
 
-按 `Ctrl+C` 可停止服务。请根据实际网络环境修改 `config.toml` 中的监听地址和端口。
+请根据实际网络环境修改 `config.toml` 中的监听地址和端口。
 
 ### 作为 systemd 服务运行
 
-以下步骤适用于使用 systemd 的 Linux 系统。先在系统中创建专用用户：
+需事先将二进制文件上传到`/usr/bin/go-rustdesk-server`。
+
+先在系统中创建专用用户：
 
 ```bash
 sudo useradd --system --home-dir /var/lib/rustdesk --create-home \
   --shell /usr/sbin/nologin rustdesk
 ```
 
-在源码仓库根目录执行以下命令，安装程序、配置文件和 systemd 单元：
+然后写入服务文件：
 
 ```bash
-sudo install -m 0755 go-rustdesk-server /usr/local/bin/go-rustdesk-server
-sudo install -d -m 0755 /etc/go-rustdesk-server
-sudo install -m 0644 config.toml /etc/go-rustdesk-server/config.toml
-sudo install -m 0644 daemon/systemd/go-rustdesk-server.service \
-  /etc/systemd/system/go-rustdesk-server.service
+sudo cat <<'EOF' > /etc/systemd/system/go-rustdesk-server.service
+[Unit]
+Description=Go RustDesk Server
+Documentation=https://github.com/moaeiou/go-rustdesk-server
+After=network.target
+
+[Service]
+Type=simple
+User=rustdesk
+WorkingDirectory=/var/lib/rustdesk
+ExecStart=/usr/bin/go-rustdesk-server run -c /etc/go-rustdesk-server/config.toml
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
 ```
 
 重新加载 systemd，启用并立即启动服务：
@@ -64,8 +86,6 @@ sudo systemctl enable --now go-rustdesk-server
 sudo systemctl status go-rustdesk-server
 sudo journalctl -u go-rustdesk-server -f
 ```
-
-systemd 单元会以 `rustdesk` 用户运行，工作目录为 `/var/lib/rustdesk`，并从 `/etc/go-rustdesk-server/config.toml` 读取配置。修改配置后，请运行 `sudo systemctl restart go-rustdesk-server` 使其生效。
 
 ## ⚖️ 许可证
 
