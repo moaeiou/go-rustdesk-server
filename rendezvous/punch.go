@@ -45,7 +45,6 @@ func RendezvousMessagePunchHoleRequest(req *protocol.PunchHoleRequest, writer *t
 	if err != nil {
 		transport.Error("Punch failed id=%s requester=%s: peer offline", peer.ID, writer.GetAddrStr())
 		res.Failure = protocol.PunchHoleResponse_OFFLINE
-		res.OtherFailure = "No active UDP registration for the remote device"
 		return res
 	}
 

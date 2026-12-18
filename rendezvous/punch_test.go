@@ -62,3 +62,15 @@ func TestReconnectDoesNotLoseReply(t *testing.T) {
 		t.Fatal("completed request retained")
 	}
 }
+
+func TestOfflinePeerUsesLocalizedFailure(t *testing.T) {
+	const id = "987654321"
+	memoryPeerMap.Store(id, &Peer{ID: id})
+	defer memoryPeerMap.Delete(id)
+	reply := RendezvousMessagePunchHoleRequest(&protocol.PunchHoleRequest{Id: id}, &transport.Writer{})
+	got := protocol.NewRendezvousMessage(reply).GetPunchHoleResponse()
+	// RustDesk displays OtherFailure verbatim before checking the localized code.
+	if got.GetFailure() != protocol.PunchHoleResponse_OFFLINE || got.GetOtherFailure() != "" {
+		t.Fatalf("expected only OFFLINE, got %v", got)
+	}
+}
