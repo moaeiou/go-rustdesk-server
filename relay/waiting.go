@@ -54,11 +54,12 @@ func (p *waitingPool) expire(now time.Time) {
 		if !now.Before(peer.expires) {
 			delete(p.entries, uuid)
 			expired = append(expired, peer)
-			transport.Info("RELAY wait timeout for %s", uuid)
+
 		}
 	}
 	p.mu.Unlock()
 	for _, peer := range expired {
+		transport.Error("Relay pairing timed out after %s for %s", relayWaitTimeout, peer.writer.GetAddrStr())
 		peer.writer.Close()
 	}
 }

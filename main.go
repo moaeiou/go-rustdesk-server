@@ -32,7 +32,7 @@ func run() int {
 			}
 			if *configPath != "" {
 				if err := transport.LoadConfigFile(*configPath); err != nil {
-					fmt.Fprintln(os.Stderr, err)
+					transport.Error("%v", err)
 					return 1
 				}
 			}
@@ -42,7 +42,7 @@ func run() int {
 				return 2
 			}
 			if err := command.GenerateKeyPair(os.Stdout); err != nil {
-				fmt.Fprintln(os.Stderr, err)
+				transport.Error("%v", err)
 				return 1
 			}
 			return 0
@@ -52,7 +52,7 @@ func run() int {
 				return 2
 			}
 			if err := command.ValidateKeyPair(os.Args[2], os.Args[3]); err != nil {
-				fmt.Fprintln(os.Stderr, err)
+				transport.Error("%v", err)
 				return 1
 			}
 			fmt.Println("Key pair is VALID")
@@ -70,16 +70,16 @@ func run() int {
 		}
 	}
 	if err := transport.PrepareDataDir(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		transport.Error("%v", err)
 		return 1
 	}
 	if err := transport.Log(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		transport.Error("%v", err)
 		return 1
 	}
 	defer transport.CloseLog()
 	if err := transport.LoadKey(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		transport.Error("%v", err)
 		return 1
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -96,9 +96,9 @@ func run() int {
 		completed = 1
 		failed = true
 		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			transport.Error("%v", err)
 		} else {
-			fmt.Fprintln(os.Stderr, "critical service stopped unexpectedly")
+			transport.Error("critical service stopped unexpectedly")
 		}
 	}
 	stop()
@@ -109,10 +109,10 @@ func run() int {
 		case err := <-errors:
 			completed++
 			if err != nil {
-				fmt.Fprintln(os.Stderr, err)
+				transport.Error("%v", err)
 			}
 		case <-timer.C:
-			transport.Warn("Shutdown timed out")
+			transport.Error("Shutdown timed out")
 			return 1
 		}
 	}

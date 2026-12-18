@@ -11,7 +11,7 @@ import (
 func Run(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	transport.Info("Relay TCP listening on port %d", transport.PortRelay)
+
 	waiting := newWaitingPool()
 	go waiting.run(ctx)
 	defer waiting.close()
@@ -37,6 +37,7 @@ func Run(ctx context.Context) error {
 
 func handlerMsg(msg []byte, writer *transport.Writer, waiting *waitingPool) {
 	if transport.BlockedRelayAddress(writer.GetAddrStr()) {
+		transport.Error("Relay blocked for %s", writer.GetAddrStr())
 		writer.Close()
 		return
 	}
@@ -44,7 +45,7 @@ func handlerMsg(msg []byte, writer *transport.Writer, waiting *waitingPool) {
 	envelope := protocol.RendezvousMessage{}
 	if err := proto.Unmarshal(msg, &envelope); err != nil || envelope.Union == nil {
 		if err != nil {
-			transport.Warn("RELAY unmarshal from %s: %v", writer.GetAddrStr(), err)
+			transport.Error("RELAY unmarshal from %s: %v", writer.GetAddrStr(), err)
 		}
 		return
 	}
@@ -57,7 +58,7 @@ func handlerMsg(msg []byte, writer *transport.Writer, waiting *waitingPool) {
 			return
 		}
 		if !transport.KeyMatches(rr.GetLicenceKey()) {
-			transport.Warn("Relay authentication failed from %s: invalid key", writer.GetAddrStr())
+			transport.Error("Relay authentication failed from %s: invalid key", writer.GetAddrStr())
 			writer.SendMsg(protocol.NewRendezvousMessage(&protocol.RelayResponse{
 				RefuseReason: "Invalid connection key",
 			}))
@@ -66,10 +67,10 @@ func handlerMsg(msg []byte, writer *transport.Writer, waiting *waitingPool) {
 		}
 		uuid := rr.GetUuid()
 		if !protocol.ValidRelayUUID(uuid) {
-			transport.Warn("reject invalid relay UUID from %s", writer.GetAddrStr())
+			transport.Error("reject invalid relay UUID from %s", writer.GetAddrStr())
 			return
 		}
-		transport.Info("RELAY uuid %s from %s %s", uuid, writer.GetAddrStr(), protocol.DecodeAddr(rr.SocketAddr))
+		transport.Info("Relay request from %s", writer.GetAddrStr())
 		writer.Detach()
 		w := waiting.match(uuid, writer)
 		if w == nil {
@@ -82,6 +83,6 @@ func handlerMsg(msg []byte, writer *transport.Writer, waiting *waitingPool) {
 			go writer.Copy(w)
 		}
 	default:
-		transport.Info("RELAY unknown type %s", msgType)
+		transport.Error("RELAY unknown type %s", msgType)
 	}
 }

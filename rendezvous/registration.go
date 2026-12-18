@@ -89,7 +89,7 @@ func RendezvousMessageRegisterPk(req *protocol.RegisterPk, writer *transport.Wri
 	}
 	if dirty {
 		if err := savePeers(); err != nil {
-			transport.Warn("save peers: %v", err)
+			transport.Error("save peers: %v", err)
 		}
 	}
 	return response

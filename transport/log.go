@@ -12,7 +12,7 @@ import (
 
 const (
 	colorReset  = "\033[0m"
-	colorGreen  = "\033[32m"
+	colorRed    = "\033[31m"
 	colorYellow = "\033[33m"
 )
 
@@ -91,29 +91,37 @@ func (w *rotatingLog) destroyExpiredBackups() error {
 func (w *rotatingLog) Close() error { w.mu.Lock(); defer w.mu.Unlock(); return w.file.Close() }
 
 func Info(format string, v ...any) {
-	if Config.LogLevel == "warn" || Config.LogLevel == "error" {
+	if Config.LogLevel == "error" || Config.LogLevel == "warn" {
 		return
 	}
-	msg := fmt.Sprintf("[INFO] "+format, v...)
-	logToFile(msg)
-	printColored(colorGreen, msg)
+	emit(os.Stdout, "INFO", "", "", fmt.Sprintf(format, v...))
 }
 
 func Warn(format string, v ...any) {
-	if Config.LogLevel == "error" {
-		return
+	if Config.LogLevel != "error" {
+		emit(os.Stderr, "WARN", "Warning: ", colorYellow, fmt.Sprintf(format, v...))
 	}
-	msg := fmt.Sprintf("[WARN] "+format, v...)
-	logToFile(msg)
-	printColored(colorYellow, msg)
 }
 
-func printColored(color, message string) {
-	if Config.LogColor {
-		fmt.Println(color + message + colorReset)
-		return
+func Error(format string, v ...any) {
+	emit(os.Stderr, "ERROR", "Error: ", colorRed, fmt.Sprintf(format, v...))
+}
+
+func emit(out *os.File, level, prefix, color, msg string) {
+	if Logger != nil {
+		if err := Logger.Output(2, "["+level+"] "+msg); err != nil {
+			fmt.Fprintln(os.Stderr, "Error: writing log:", err)
+		}
 	}
-	fmt.Println(message)
+	if prefix != "" && Config.LogColor && isTerminal(out) {
+		prefix = color + prefix + colorReset
+	}
+	fmt.Fprintln(out, prefix+msg)
+}
+
+func isTerminal(out *os.File) bool {
+	info, err := out.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
 
 func Log() error {
@@ -138,11 +146,5 @@ func Log() error {
 func CloseLog() {
 	if logOutput != nil {
 		_ = logOutput.Close()
-	}
-}
-
-func logToFile(msg string) {
-	if Logger != nil {
-		Logger.Println(msg)
 	}
 }

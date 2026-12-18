@@ -11,6 +11,7 @@ import (
 type Writer struct {
 	mu             sync.Mutex
 	closeOnce      sync.Once
+	done           chan struct{}
 	key, _type     string
 	tConn          net.Conn
 	wsConn         *websocket.Conn
@@ -84,8 +85,23 @@ func (w *Writer) takePending() []byte {
 	return data
 }
 
+func (w *Writer) Done() <-chan struct{} {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.done == nil {
+		w.done = make(chan struct{})
+	}
+	return w.done
+}
+
 func (w *Writer) Close() {
 	w.closeOnce.Do(func() {
+		w.mu.Lock()
+		if w.done == nil {
+			w.done = make(chan struct{})
+		}
+		close(w.done)
+		w.mu.Unlock()
 		if w._type == tcp && w.tConn != nil {
 			_ = w.tConn.Close()
 		}

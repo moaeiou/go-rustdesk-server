@@ -3,6 +3,7 @@ package rendezvous
 import (
 	"context"
 	"go-rustdesk-server/transport"
+	"net"
 	"net/http"
 	"time"
 )
@@ -23,7 +24,11 @@ func listenOn(ctx context.Context, addr string) error {
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", handler)
-	transport.Info("Fake HTTP server listening on %s", addr)
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	transport.Info("HTTP compatibility server listening on %s", listener.Addr())
 	httpServer := &http.Server{
 		Addr:              addr,
 		Handler:           mux,
@@ -39,7 +44,7 @@ func listenOn(ctx context.Context, addr string) error {
 		defer cancel()
 		_ = httpServer.Shutdown(shutdownCtx)
 	}()
-	if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+	if err := httpServer.Serve(listener); err != nil && err != http.ErrServerClosed {
 		return err
 	}
 	return nil

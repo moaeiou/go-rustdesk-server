@@ -6,74 +6,83 @@ import (
 	"go-rustdesk-server/transport"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
+	"net/netip"
+	"time"
 )
-
-var punchHoleGroup = newCallGroup()
 
 func RendezvousMessagePunchHoleRequest(req *protocol.PunchHoleRequest, writer *transport.Writer) protoreflect.ProtoMessage {
 	res := &protocol.PunchHoleResponse{}
 	if !protocol.ValidPeerID(req.GetId()) {
-		transport.Warn("reject invalid punch peer id of length %d from %s", len(req.GetId()), writer.GetAddrStr())
+		transport.Error("reject invalid punch peer id of length %d from %s", len(req.GetId()), writer.GetAddrStr())
 		res.Failure = protocol.PunchHoleResponse_ID_NOT_EXIST
 		return res
 	}
 	if !transport.KeyMatches(req.GetLicenceKey()) {
-		transport.Warn("Punch authentication failed from %s for peer %s: invalid key", writer.GetAddrStr(), req.GetId())
+		transport.Error("Punch authentication failed from %s for peer %s: invalid key", writer.GetAddrStr(), req.GetId())
 		res.Failure = protocol.PunchHoleResponse_LICENSE_MISMATCH
 		return res
 	}
 	value, exists := memoryPeerMap.Load(req.Id)
 	if !exists {
+		transport.Error("Punch failed id=%s requester=%s: ID not found", req.Id, writer.GetAddrStr())
 		res.Failure = protocol.PunchHoleResponse_ID_NOT_EXIST
 		return res
 	}
 	peer := value.(*Peer)
 	peerWriter, err := transport.GetWriter(peer.ID, transport.UDP)
 	if err != nil {
+		transport.Error("Punch failed id=%s requester=%s: peer offline", peer.ID, writer.GetAddrStr())
 		res.Failure = protocol.PunchHoleResponse_OFFLINE
 		return res
 	}
 
 	peerIsLAN := network.OnLocalSubnet(peer.IP)
-	requesterIsLAN := network.OnLocalSubnet(writer.GetAddr().GetIP())
+	requesterIP := writer.GetAddr().GetIP()
+	requesterIsLAN := network.OnLocalSubnet(requesterIP)
+	forceRelay := transport.Config.AlwaysUseRelay || differentFamilies(requesterIP, peer.IP)
 	natType := req.GetNatType()
-	if transport.Config.AlwaysUseRelay || writer.IsWebSocket() || peerIsLAN != requesterIsLAN {
+	if forceRelay || writer.IsWebSocket() || peerIsLAN != requesterIsLAN {
 		natType = protocol.NatType_SYMMETRIC
 	}
 	sameIntranet := shouldFetchLocalAddr(
-		transport.Config.AlwaysUseRelay, writer.IsWebSocket(), peerIsLAN, requesterIsLAN,
-		writer.GetAddr().GetIP(), peer.IP,
+		forceRelay, writer.IsWebSocket(), peerIsLAN, requesterIsLAN,
+		requesterIP, peer.IP,
 	)
-	dedupKey := peer.ID + ":" + writer.GetAddrStr()
+	relayAddress, peerRelay := transport.RelayServerAddresses(writer, peer.IP)
+	transport.Info("Punch request id=%s advertised_relay=%s peer_relay=%s requester=%s peer=%s", req.GetId(), relayAddress, peerRelay, writer.GetAddrStr(), peer.IP)
+	requester := writer.GetAddrStr()
+	socket := protocol.EncodeAddr(requester)
+	var msg protoreflect.ProtoMessage
 	if sameIntranet {
-		dedupKey += ":local"
+		msg = &protocol.FetchLocalAddr{SocketAddr: socket, RelayServer: peerRelay}
+	} else {
+		msg = &protocol.PunchHole{SocketAddr: socket, RelayServer: peerRelay, NatType: natType}
 	}
-
-	replyWriter, reply, relayAddress := punchHoleGroup.Do(dedupKey, func() (*transport.Writer, protoreflect.ProtoMessage, string) {
-		relayAddress, peerRelay := transport.RelayServerAddresses(writer, peer.IP)
-		transport.Info("Punch request id=%s advertised_relay=%s peer_relay=%s requester=%s peer=%s", req.GetId(), relayAddress, peerRelay, writer.GetAddrStr(), peer.IP)
-		if sameIntranet {
-			wait := subscribeForMsg(writer.GetAddrStr(), []string{protocol.TypeRendezvousMessageLocalAddr})
-			peerWriter.SendMsg(protocol.NewRendezvousMessage(&protocol.FetchLocalAddr{
-				SocketAddr: protocol.EncodeAddr(writer.GetAddrStr()), RelayServer: peerRelay,
-			}))
-			replyWriter, reply := wait(3)
-			return replyWriter, reply, relayAddress
+	pending, first := msgNotifier.subscribe(requester, writer)
+	if first {
+		defer msgNotifier.cancel(requester, pending)
+	}
+	if err := peerWriter.SendMsg(protocol.NewRendezvousMessage(msg)); err != nil {
+		transport.Error("Punch send failed id=%s peer=%s: %v", peer.ID, peerWriter.GetAddrStr(), err)
+		if !first {
+			return nil
 		}
-		wait := subscribeForKeys([]string{
-			writer.GetAddrStr() + protocol.TypeRendezvousMessagePunchHoleSent,
-			writer.GetAddrStr() + protocol.TypeRendezvousMessageRelayResponse,
-		})
-		peerWriter.SendMsg(protocol.NewRendezvousMessage(&protocol.PunchHole{
-			SocketAddr: protocol.EncodeAddr(writer.GetAddrStr()), RelayServer: peerRelay, NatType: natType,
-		}))
-		replyWriter, reply := wait(3)
-		return replyWriter, reply, relayAddress
-	})
-	if reply == nil {
-		res.OtherFailure = "NoReturnMessage"
-		return res
+		return &protocol.PunchHoleResponse{OtherFailure: "Failed to send request to peer"}
 	}
+	if !first {
+		return nil
+	}
+	var result notifyResult
+	select {
+	case result = <-pending.result:
+	case <-writer.Done():
+		transport.Error("Requester disconnected before punch reply id=%s requester=%s", peer.ID, requester)
+		return nil
+	case <-time.After(signalingTimeout):
+		transport.Error("Punch timeout id=%s requester=%s peer_udp=%s", peer.ID, requester, peerWriter.GetAddrStr())
+		return &protocol.PunchHoleResponse{OtherFailure: "Peer did not respond within 30 seconds"}
+	}
+	replyWriter, reply := result.Writer, result.Message
 	if local, ok := reply.(*protocol.LocalAddr); ok {
 		res.SocketAddr = local.GetLocalAddr()
 		res.RelayServer = relayReplyAddress(local.GetRelayServer(), relayAddress)
@@ -90,6 +99,10 @@ func RendezvousMessagePunchHoleRequest(req *protocol.PunchHoleRequest, writer *t
 	if relay, ok := reply.(*protocol.RelayResponse); ok {
 		relay = proto.Clone(relay).(*protocol.RelayResponse)
 		relay.SocketAddr = nil
+		if relay.GetRefuseReason() != "" {
+			transport.Error("Relay refused id=%s: %q", peer.ID, relay.GetRefuseReason())
+			return relay
+		}
 		relay.RelayServer = relayReplyAddress(relay.GetRelayServer(), relayAddress)
 		relay.Union = &protocol.RelayResponse_Pk{Pk: transport.GetSignPK(relay.GetVersion(), peer.ID, peer.PK)}
 		return relay
@@ -106,4 +119,10 @@ func relayReplyAddress(echoed, selected string) string {
 		return selected
 	}
 	return echoed
+}
+
+func differentFamilies(a, b string) bool {
+	x, errX := netip.ParseAddr(a)
+	y, errY := netip.ParseAddr(b)
+	return errX == nil && errY == nil && x.Unmap().Is4() != y.Unmap().Is4()
 }

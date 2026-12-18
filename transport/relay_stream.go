@@ -1,9 +1,16 @@
 package transport
 
 import (
+	"errors"
+	"github.com/gorilla/websocket"
 	"io"
+	"net"
 	"time"
 )
+
+func normalStreamClose(err error) bool {
+	return err == nil || errors.Is(err, io.EOF) || errors.Is(err, net.ErrClosed) || websocket.IsCloseError(err, websocket.CloseNormalClosure, websocket.CloseGoingAway)
+}
 
 type copyResult struct {
 	bytes int64
@@ -47,7 +54,11 @@ func (w *Writer) Copy(destination *Writer) {
 	w.Close()
 	destination.Close()
 	second := <-done
-	Info("RELAY stream closed duration=%s bytes=%d/%d first_error=%v", time.Since(started).Round(time.Millisecond), first.bytes, second.bytes, first.err)
+	if !normalStreamClose(first.err) {
+		Error("Relay stream failed after %s bytes=%d/%d: %v", time.Since(started).Round(time.Millisecond), first.bytes, second.bytes, first.err)
+		return
+	}
+	Info("RELAY stream closed duration=%s bytes=%d/%d", time.Since(started).Round(time.Millisecond), first.bytes, second.bytes)
 }
 
 func writeAll(writer io.Writer, data []byte) (int, error) {

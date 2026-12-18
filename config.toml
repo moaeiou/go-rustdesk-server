@@ -1,6 +1,6 @@
 [log]
 log_path = "rdks.log"    # 日志路径，相对路径以配置文件所在目录为准
-log_level = "info"       # 日志级别，可选 info、warn、error
+log_level = "info"       # info 显示全部，warn 显示警告和错误，error 仅显示错误（含连接失败）
 log_color = true         # 控制台彩色日志
 max_size = 10485760      # 单个日志文件的轮转阈值，单位为字节（默认10 MiB）
 max_files = 4            # 日志轮转保留的文件数

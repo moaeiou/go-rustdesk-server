@@ -42,6 +42,7 @@ func (m *monitor) startTCP(ctx context.Context) error {
 			return err
 		}
 		if activeTCPConnections.Add(1) > Config.MaxConnections {
+			Error("TCP connection limit reached for %s", conn.RemoteAddr())
 			activeTCPConnections.Add(-1)
 			_ = conn.Close()
 			continue
@@ -70,8 +71,8 @@ func (m *monitor) acceptTCP(conn net.Conn) {
 	for writer.loop {
 		n, err := conn.Read(temp)
 		if err != nil {
-			if !errors.Is(err, io.EOF) {
-				Info("TCP read %s: %v", conn.RemoteAddr(), err)
+			if !errors.Is(err, io.EOF) && !errors.Is(err, net.ErrClosed) {
+				Error("TCP read %s: %v", conn.RemoteAddr(), err)
 			}
 			return
 		}
@@ -88,6 +89,7 @@ func (m *monitor) acceptTCP(conn net.Conn) {
 				}
 				_, frameLength, err = protocol.DecodeHead(buf.Bytes())
 				if err != nil || frameLength < uint(headerLength) || frameLength > Config.MaxFrameSize {
+					Error("Invalid TCP frame from %s length=%d limit=%d", conn.RemoteAddr(), frameLength, Config.MaxFrameSize)
 					return
 				}
 			}
@@ -101,10 +103,10 @@ func (m *monitor) acceptTCP(conn net.Conn) {
 			frameLength = 0
 			if m.relay {
 				prepareRelayStream(conn, writer, remaining)
-				m.processTCPFrame(frame, conn)
+				m.processTCPFrame(frame, writer)
 				return
 			}
-			go m.processTCPFrame(frame, conn)
+			m.processTCPFrame(frame, writer)
 		}
 		if frameLength == 0 && buf.Len() == 0 {
 			_ = conn.SetReadDeadline(time.Time{})
@@ -136,21 +138,17 @@ func prepareRelayStream(conn net.Conn, writer *Writer, pending []byte) {
 	writer.loop = false
 }
 
-func (m *monitor) processTCPFrame(frame []byte, conn net.Conn) {
+func (m *monitor) processTCPFrame(frame []byte, writer *Writer) {
+	conn := writer.tConn
 	defer func() {
 		if value := recover(); value != nil {
-			Warn("message from %s panicked: %v", conn.RemoteAddr(), value)
+			Error("message from %s panicked: %v", conn.RemoteAddr(), value)
 		}
 	}()
 	payload, err := protocol.Decode(frame)
 	if err != nil {
-		Warn("Decode %s: %v", conn.RemoteAddr(), err)
+		Error("Decode %s: %v", conn.RemoteAddr(), err)
 		return
-	}
-	writer, err := GetWriter(conn.RemoteAddr().String(), tcp)
-	if err != nil {
-		writer = &Writer{_type: tcp, tConn: conn}
-		addWriter(conn.RemoteAddr().String(), tcp, writer)
 	}
 	m.call(payload, writer)
 }

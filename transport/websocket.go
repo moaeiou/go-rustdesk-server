@@ -35,11 +35,13 @@ func (m *monitor) startWebSocket(ctx context.Context) error {
 		}
 		if activeTCPConnections.Add(1) > Config.MaxConnections {
 			activeTCPConnections.Add(-1)
+			Error("WebSocket connection limit reached for %s", req.RemoteAddr)
 			http.Error(rw, "connection limit", http.StatusServiceUnavailable)
 			return
 		}
 		ws, err := upgrader.Upgrade(rw, req, nil)
 		if err != nil {
+			Error("WebSocket upgrade failed for %s: %v", req.RemoteAddr, err)
 			activeTCPConnections.Add(-1)
 			return
 		}
@@ -66,6 +68,9 @@ func (m *monitor) startWebSocket(ctx context.Context) error {
 		for {
 			kind, payload, err := ws.ReadMessage()
 			if err != nil {
+				if ctx.Err() == nil && !normalStreamClose(err) {
+					Error("WebSocket read %s: %v", req.RemoteAddr, err)
+				}
 				return
 			}
 			if kind != websocket.BinaryMessage {
@@ -80,6 +85,10 @@ func (m *monitor) startWebSocket(ctx context.Context) error {
 			}
 		}
 	})
+	listener, err := net.Listen("tcp", m.addr)
+	if err != nil {
+		return err
+	}
 	done := make(chan struct{})
 	defer close(done)
 	go func() {
@@ -91,8 +100,8 @@ func (m *monitor) startWebSocket(ctx context.Context) error {
 		// net/http does not close hijacked WebSocket connections.
 		m.connections.Range(func(key, _ any) bool { _ = key.(net.Conn).Close(); return true })
 	}()
-	Info("WebSocket listening %s", m.addr)
-	err := server.ListenAndServe()
+	Info("WebSocket listening %s", listener.Addr())
+	err = server.Serve(listener)
 	if err == http.ErrServerClosed {
 		return nil
 	}
@@ -160,5 +169,9 @@ func (w *Writer) copyMessages(peer *Writer) {
 	w.Close()
 	peer.Close()
 	second := <-done
-	Info("RELAY WebSocket stream closed duration=%s bytes=%d/%d first_error=%v", time.Since(started).Round(time.Millisecond), first.bytes, second.bytes, first.err)
+	if !normalStreamClose(first.err) {
+		Error("Relay stream failed after %s bytes=%d/%d: %v", time.Since(started).Round(time.Millisecond), first.bytes, second.bytes, first.err)
+		return
+	}
+	Info("RELAY WebSocket stream closed duration=%s bytes=%d/%d", time.Since(started).Round(time.Millisecond), first.bytes, second.bytes)
 }

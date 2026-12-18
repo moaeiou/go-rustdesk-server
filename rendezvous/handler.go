@@ -11,7 +11,7 @@ func handlerMsg(msg []byte, writer *transport.Writer) {
 	transport.Info("RX %s %s len %d", writer.Type(), writer.GetAddrStr(), len(msg))
 	envelope := protocol.RendezvousMessage{}
 	if err := proto.Unmarshal(msg, &envelope); err != nil {
-		transport.Warn("unmarshal from %s: %v", writer.GetAddrStr(), err)
+		transport.Error("unmarshal from %s: %v", writer.GetAddrStr(), err)
 		return
 	}
 	if envelope.Union == nil {
@@ -19,7 +19,7 @@ func handlerMsg(msg []byte, writer *transport.Writer) {
 		return
 	}
 	if !requestLimiter.Allow(writer.GetAddr().GetIP()) {
-		transport.Warn("rate limit exceeded by %s", writer.GetAddr().GetIP())
+		transport.Error("rate limit exceeded by %s", writer.GetAddr().GetIP())
 		return
 	}
 	msgType := reflect.TypeOf(envelope.Union).String()
@@ -35,7 +35,6 @@ func handlerMsg(msg []byte, writer *transport.Writer) {
 			go func(r *protocol.PunchHoleRequest, w *transport.Writer) {
 				resp := RendezvousMessagePunchHoleRequest(r, w)
 				if resp != nil {
-					transport.Info("TX response to %s %s", w.Type(), w.GetAddrStr())
 					w.SendMsg(protocol.NewRendezvousMessage(resp))
 				}
 			}(req, writer)
@@ -69,7 +68,6 @@ func handlerMsg(msg []byte, writer *transport.Writer) {
 			go func(r *protocol.RequestRelay, w *transport.Writer) {
 				resp := RendezvousMessageRequestRelay(r, w)
 				if resp != nil {
-					transport.Info("TX response to %s %s", w.Type(), w.GetAddrStr())
 					w.SendMsg(protocol.NewRendezvousMessage(resp))
 				}
 			}(req, writer)
@@ -95,7 +93,6 @@ func handlerMsg(msg []byte, writer *transport.Writer) {
 		transport.Info("RX unknown type %s", msgType)
 	}
 	if response != nil {
-		transport.Info("TX response to %s %s", writer.Type(), writer.GetAddrStr())
 		writer.SendMsg(response)
 	}
 }

@@ -7,86 +7,52 @@ import (
 	"time"
 )
 
+// The client's three punch attempts share a TCP connection. Forward each
+// attempt, but keep only one reply destination for the connection.
+const signalingTimeout = 30 * time.Second
+
 type notifyResult struct {
 	Writer  *transport.Writer
 	Message protoreflect.ProtoMessage
 }
-
+type pendingReply struct {
+	owner  *transport.Writer
+	result chan notifyResult
+}
 type notifier struct {
 	mu      sync.Mutex
-	waiters map[string][]chan notifyResult
+	pending map[string]*pendingReply
 }
 
-var msgNotifier = &notifier{waiters: make(map[string][]chan notifyResult)}
+var msgNotifier = notifier{pending: make(map[string]*pendingReply)}
 
-func (n *notifier) subscribe(keys []string) (chan notifyResult, func()) {
-	ch := make(chan notifyResult, 1)
+func (n *notifier) subscribe(addr string, owner *transport.Writer) (*pendingReply, bool) {
 	n.mu.Lock()
-	for _, key := range keys {
-		n.waiters[key] = append(n.waiters[key], ch)
+	defer n.mu.Unlock()
+	if old := n.pending[addr]; old != nil && old.owner == owner {
+		return old, false
+	}
+	p := &pendingReply{owner: owner, result: make(chan notifyResult, 1)}
+	n.pending[addr] = p
+	return p, true
+}
+func (n *notifier) cancel(addr string, p *pendingReply) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.pending[addr] == p {
+		delete(n.pending, addr)
+	}
+}
+func (n *notifier) publish(addr string, writer *transport.Writer, message protoreflect.ProtoMessage) {
+	n.mu.Lock()
+	p := n.pending[addr]
+	if p != nil {
+		delete(n.pending, addr)
 	}
 	n.mu.Unlock()
-
-	cancel := func() {
-		n.mu.Lock()
-		defer n.mu.Unlock()
-		for _, key := range keys {
-			waiters := n.waiters[key]
-			for i, waiter := range waiters {
-				if waiter == ch {
-					n.waiters[key] = append(waiters[:i], waiters[i+1:]...)
-					break
-				}
-			}
-			if len(n.waiters[key]) == 0 {
-				delete(n.waiters, key)
-			}
-		}
+	if p == nil {
+		transport.Warn("Unmatched rendezvous reply requester=%s type=%T", addr, message)
+		return
 	}
-	return ch, cancel
-}
-
-func (n *notifier) publish(key string, writer *transport.Writer, message protoreflect.ProtoMessage) {
-	n.mu.Lock()
-	waiters := n.waiters[key]
-	delete(n.waiters, key)
-	n.mu.Unlock()
-
-	for _, waiter := range waiters {
-		select {
-		case waiter <- notifyResult{Writer: writer, Message: message}:
-		default:
-		}
-	}
-}
-
-type messageWaiter func(timeoutSeconds uint) (*transport.Writer, protoreflect.ProtoMessage)
-
-// subscribeForMsg installs the subscription immediately and returns a waiter.
-// Callers must create the waiter before sending the request, otherwise a fast
-// peer can reply between send and subscribe and force an unnecessary timeout.
-func subscribeForMsg(id string, types []string) messageWaiter {
-	keys := make([]string, len(types))
-	for i, messageType := range types {
-		keys[i] = id + messageType
-	}
-	return subscribeForKeys(keys)
-}
-
-func subscribeForKeys(keys []string) messageWaiter {
-	results, cancel := msgNotifier.subscribe(keys)
-	return func(timeoutSeconds uint) (*transport.Writer, protoreflect.ProtoMessage) {
-		defer cancel()
-		if timeoutSeconds == 0 {
-			timeoutSeconds = 3
-		}
-		timer := time.NewTimer(time.Duration(timeoutSeconds) * time.Second)
-		defer timer.Stop()
-		select {
-		case result := <-results:
-			return result.Writer, result.Message
-		case <-timer.C:
-			return nil, nil
-		}
-	}
+	p.result <- notifyResult{writer, message}
 }
