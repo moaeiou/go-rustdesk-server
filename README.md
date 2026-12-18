@@ -44,11 +44,12 @@ chmod +x go-rustdesk-server
 
 需事先将二进制文件上传到`/usr/bin/go-rustdesk-server`。
 
-先在系统中创建专用用户：
+先在系统中创建专用用户和目录：
 
 ```bash
-sudo useradd --system --home-dir /var/lib/rustdesk --create-home \
-  --shell /usr/sbin/nologin rustdesk
+useradd -rs /sbin/nologin rustdesk
+mkdir -p /etc/go-rustdesk-server
+chown -R rustdesk:rustdesk /etc/go-rustdesk-server/
 ```
 
 然后写入服务文件：
