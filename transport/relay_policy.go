@@ -8,6 +8,9 @@ import (
 )
 
 func addressListed(address string, entries []string) bool {
+	if len(entries) == 0 {
+		return false
+	}
 	host, _ := GetHostPort(address)
 	ip, err := netip.ParseAddr(host)
 	if err != nil {

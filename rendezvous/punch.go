@@ -1,6 +1,7 @@
 package rendezvous
 
 import (
+	"go-rustdesk-server/internal/network"
 	"go-rustdesk-server/protocol"
 	"go-rustdesk-server/transport"
 	"google.golang.org/protobuf/proto"
@@ -33,8 +34,8 @@ func RendezvousMessagePunchHoleRequest(req *protocol.PunchHoleRequest, writer *t
 		return res
 	}
 
-	peerIsLAN := transport.InSubnet(peer.IP)
-	requesterIsLAN := transport.InSubnet(writer.GetAddr().GetIP())
+	peerIsLAN := network.OnLocalSubnet(peer.IP)
+	requesterIsLAN := network.OnLocalSubnet(writer.GetAddr().GetIP())
 	natType := req.GetNatType()
 	if transport.Config.AlwaysUseRelay || writer.IsWebSocket() || peerIsLAN != requesterIsLAN {
 		natType = protocol.NatType_SYMMETRIC
@@ -49,12 +50,12 @@ func RendezvousMessagePunchHoleRequest(req *protocol.PunchHoleRequest, writer *t
 	}
 
 	replyWriter, reply, relayAddress := punchHoleGroup.Do(dedupKey, func() (*transport.Writer, protoreflect.ProtoMessage, string) {
-		relayAddress := transport.RelayServerAddress(writer, peer.IP)
-		transport.Info("Punch request id=%s advertised_relay=%s requester=%s peer=%s", req.GetId(), relayAddress, writer.GetAddrStr(), peer.IP)
+		relayAddress, peerRelay := transport.RelayServerAddresses(writer, peer.IP)
+		transport.Info("Punch request id=%s advertised_relay=%s peer_relay=%s requester=%s peer=%s", req.GetId(), relayAddress, peerRelay, writer.GetAddrStr(), peer.IP)
 		if sameIntranet {
 			wait := subscribeForMsg(writer.GetAddrStr(), []string{protocol.TypeRendezvousMessageLocalAddr})
 			peerWriter.SendMsg(protocol.NewRendezvousMessage(&protocol.FetchLocalAddr{
-				SocketAddr: protocol.EncodeAddr(writer.GetAddrStr()), RelayServer: relayAddress,
+				SocketAddr: protocol.EncodeAddr(writer.GetAddrStr()), RelayServer: peerRelay,
 			}))
 			replyWriter, reply := wait(3)
 			return replyWriter, reply, relayAddress
@@ -64,7 +65,7 @@ func RendezvousMessagePunchHoleRequest(req *protocol.PunchHoleRequest, writer *t
 			writer.GetAddrStr() + protocol.TypeRendezvousMessageRelayResponse,
 		})
 		peerWriter.SendMsg(protocol.NewRendezvousMessage(&protocol.PunchHole{
-			SocketAddr: protocol.EncodeAddr(writer.GetAddrStr()), RelayServer: relayAddress, NatType: natType,
+			SocketAddr: protocol.EncodeAddr(writer.GetAddrStr()), RelayServer: peerRelay, NatType: natType,
 		}))
 		replyWriter, reply := wait(3)
 		return replyWriter, reply, relayAddress
@@ -75,21 +76,21 @@ func RendezvousMessagePunchHoleRequest(req *protocol.PunchHoleRequest, writer *t
 	}
 	if local, ok := reply.(*protocol.LocalAddr); ok {
 		res.SocketAddr = local.GetLocalAddr()
-		res.RelayServer = relayAddress
+		res.RelayServer = relayReplyAddress(local.GetRelayServer(), relayAddress)
 		res.Pk = transport.GetSignPK(local.GetVersion(), peer.ID, peer.PK)
 		res.Union = &protocol.PunchHoleResponse_IsLocal{IsLocal: true}
 		return res
 	}
 	if sent, ok := reply.(*protocol.PunchHoleSent); ok {
 		res.SocketAddr = protocol.EncodeAddr(replyWriter.GetAddrStr())
-		res.RelayServer = relayAddress
+		res.RelayServer = relayReplyAddress(sent.GetRelayServer(), relayAddress)
 		res.Pk = transport.GetSignPK(sent.GetVersion(), peer.ID, peer.PK)
 		res.Union = &protocol.PunchHoleResponse_NatType{NatType: sent.GetNatType()}
 	}
 	if relay, ok := reply.(*protocol.RelayResponse); ok {
 		relay = proto.Clone(relay).(*protocol.RelayResponse)
 		relay.SocketAddr = nil
-		relay.RelayServer = relayAddress
+		relay.RelayServer = relayReplyAddress(relay.GetRelayServer(), relayAddress)
 		relay.Union = &protocol.RelayResponse_Pk{Pk: transport.GetSignPK(relay.GetVersion(), peer.ID, peer.PK)}
 		return relay
 	}
@@ -98,4 +99,11 @@ func RendezvousMessagePunchHoleRequest(req *protocol.PunchHoleRequest, writer *t
 
 func shouldFetchLocalAddr(alwaysUseRelay, websocket, peerIsLAN, requesterIsLAN bool, requesterIP, peerIP string) bool {
 	return !alwaysUseRelay && !websocket && (peerIsLAN && requesterIsLAN || requesterIP == peerIP)
+}
+
+func relayReplyAddress(echoed, selected string) string {
+	if transport.Config.DualStackRelay || echoed == "" {
+		return selected
+	}
+	return echoed
 }

@@ -11,9 +11,6 @@ peers.toml
 .vscode
 .idea/
 
-# test files
-*_test.go
-
 #log
 *.log
 

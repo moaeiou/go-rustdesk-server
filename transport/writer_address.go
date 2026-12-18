@@ -1,8 +1,8 @@
 package transport
 
 import (
-	"errors"
 	"net"
+	"strconv"
 )
 
 type Addr struct {
@@ -14,17 +14,6 @@ func (a *Addr) GetIP() string        { return a.ip }
 func (a *Addr) GetPort() uint32      { return a.port }
 func (a *Addr) Parsing(value string) { ip, port := GetHostPort(value); a.ip, a.port = ip, uint32(port) }
 
-func (w *Writer) WriteToAddr(payload []byte, address string) (int, error) {
-	if w._type != udp || w.uConn == nil {
-		return 0, errors.New("UDP connection is unavailable")
-	}
-	remote, err := net.ResolveUDPAddr(udp, address)
-	if err != nil {
-		return 0, err
-	}
-	return w.uConn.WriteToUDP(payload, remote)
-}
-
 func (w *Writer) GetAddrStr() string {
 	if w._type == udp {
 		return w.addr.String()
@@ -35,14 +24,13 @@ func (w *Writer) GetAddrStr() string {
 	return ""
 }
 
-func (w *Writer) GetLocalAddrStr() string {
-	if w._type == udp && w.uConn != nil {
-		return w.uConn.LocalAddr().String()
-	}
-	if w._type == tcp && w.tConn != nil {
-		return w.tConn.LocalAddr().String()
-	}
-	return ""
-}
-
 func (w *Writer) GetAddr() *Addr { address := &Addr{}; address.Parsing(w.GetAddrStr()); return address }
+
+func GetHostPort(addr string) (string, uint64) {
+	host, portStr, err := net.SplitHostPort(addr)
+	if err != nil {
+		return "", 0
+	}
+	p, _ := strconv.ParseUint(portStr, 10, 32)
+	return host, p
+}

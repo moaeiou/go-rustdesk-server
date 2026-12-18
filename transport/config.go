@@ -22,6 +22,7 @@ type RuntimeConfig struct {
 	RelayPort          int
 	WebSocketPort      int
 	WebAPIPort         int
+	DualStackRelay     bool
 	RelayServers       []string
 	AlwaysUseRelay     bool
 	RendezvousServers  []string
@@ -54,6 +55,7 @@ type configFile struct {
 
 type baseConfig struct {
 	Listen            string          `toml:"listen"`
+	DualStackRelay    bool            `toml:"dual_stack_relay"`
 	RelayServers      relayServerList `toml:"relay_servers"`
 	RendezvousServers []string        `toml:"rendezvous_servers"`
 	ConfigSerial      int32           `toml:"config_serial"`
@@ -193,7 +195,7 @@ func loadConfig() (RuntimeConfig, error) {
 		return config, fmt.Errorf("parse config %s: %w", path, err)
 	}
 	config = RuntimeConfig{
-		Bind:         file.Base.Listen,
+		Bind: file.Base.Listen, DualStackRelay: file.Base.DualStackRelay,
 		RelayServers: []string(file.Base.RelayServers), RendezvousServers: file.Base.RendezvousServers, ConfigSerial: file.Base.ConfigSerial,
 		AlwaysUseRelay: file.Extra.AlwaysUseRelay, UDPReceiveBuffer: file.Extra.UDPReceiveBuffer,
 		SingleBandwidth: file.Extra.SingleBandwidth, TotalBandwidth: file.Extra.TotalBandwidth, Blocklist: file.Extra.Blocklist,

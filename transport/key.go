@@ -35,7 +35,7 @@ func LoadKey() error {
 	privPath := filepath.Join(dir, "id_ed25519")
 	pubPath := filepath.Join(dir, "id_ed25519.pub")
 
-	if !Exists(privPath) {
+	if !privateKeyExists(privPath) {
 		if err := genKey(dir); err != nil {
 			return fmt.Errorf("generate key: %w", err)
 		}
@@ -90,3 +90,5 @@ func GetPkStr() string { return pkStr }
 func KeyMatches(clientKey string) bool {
 	return !Config.EnforceKey || clientKey == pkStr
 }
+
+func privateKeyExists(path string) bool { _, err := os.Stat(path); return err == nil }
