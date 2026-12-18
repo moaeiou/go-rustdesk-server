@@ -9,31 +9,28 @@ permissions:
 
 jobs:
   build:
-    name: Build for ${{ matrix.nickname }}
-    runs-on: ${{ matrix.runner || 'ubuntu-latest' }}
+    name: Build for ${{ matrix.dickname }}
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         include:
           - tag: "GOAMD64=v4 CC=gcc"
-            nickname: "linux-glibc-amd64v4"
+            dickname: "linux-glibc-amd64v4"
           - tag: "GOAMD64=v3 CC=gcc"
-            nickname: "linux-glibc-amd64v3"
+            dickname: "linux-glibc-amd64v3"
           - tag: "GOAMD64=v2 CC=gcc"
-            nickname: "linux-glibc-amd64v2"
+            dickname: "linux-glibc-amd64v2"
           - tag: "CC=gcc"
-            nickname: "linux-glibc-amd64"
+            dickname: "linux-glibc-amd64"
           - tag: "CGO_ENABLED=0"
-            nickname: "linux-amd64"
+            dickname: "linux-amd64"
           - tag: "CGO_ENABLED=0 GOARCH=arm64 GOARM64=v9.2"
-            nickname: "linux-arm64v9.2"
+            dickname: "linux-arm64v9.2"
           - tag: "CGO_ENABLED=0 GOARCH=arm64"
-            nickname: "linux-arm64"
-          - tag: "CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 GOARM64=v8.5,crypto"
-            nickname: "darwin-arm64v8.5-cgo"
-            runner: macos-latest
+            dickname: "linux-arm64"
           - tag: "CGO_ENABLED=1 GOOS=windows GOARCH=amd64 GOAMD64=v4 CC=x86_64-w64-mingw32-gcc"
-            nickname: "windows-amd64v4-cgo.exe"
+            dickname: "windows-amd64v4-cgo.exe"
 
     steps:
       - name: Checkout
@@ -53,7 +50,7 @@ jobs:
           echo "version=$VERSION" >> $GITHUB_OUTPUT
 
       - name: Install dependencies
-        if: matrix.runner != 'macos-latest'
+        if: matrix.dickname='windows-amd64v4-cgo.exe'
         shell: bash
         run: |
           sudo apt-get update
@@ -62,13 +59,13 @@ jobs:
       - name: Build!
         shell: bash
         run: |
-          ${{ matrix.tag }} go build -o go-rustdesk-server-${{ matrix.nickname }}
+          ${{ matrix.tag }} go build -o go-rustdesk-server-${{ matrix.dickname }}
 
       - name: Release
         uses: softprops/action-gh-release@master
         with:
           tag_name: V${{ steps.get_version.outputs.version }}
-          files: go-rustdesk-server-${{ matrix.nickname }}
+          files: go-rustdesk-server-${{ matrix.dickname }}
           body: |
             # 📝 Release Notes
             - Fixes and improvements
@@ -78,6 +75,6 @@ jobs:
       - name: Send to mirror
         uses: moaeiou/moaeiou/actions/rsync@main
         with:
-          local: go-rustdesk-server-${{ matrix.nickname }}
+          local: go-rustdesk-server-${{ matrix.dickname }}
           remote: go-rustdesk-server/
           key: ${{ secrets.SSH_KEY }}
