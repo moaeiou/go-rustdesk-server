@@ -91,4 +91,10 @@ func KeyMatches(clientKey string) bool {
 	return !Config.EnforceKey || clientKey == pkStr
 }
 
+// RelayKeyMatches mirrors hbbr's default: relay key validation is disabled
+// unless explicitly enabled, independently of hbbs rendezvous validation.
+func RelayKeyMatches(clientKey string) bool {
+	return !Config.EnforceRelayKey || clientKey == pkStr
+}
+
 func privateKeyExists(path string) bool { _, err := os.Stat(path); return err == nil }

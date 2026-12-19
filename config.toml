@@ -32,15 +32,19 @@ rendezvous_servers = []
 # 如需为同一中继分别指定 IPv4 和 IPv6 地址，可改用下面这组配置。
 # dual_stack_relay = true
 # relay_servers = [
-#     "1.0.0.1:21117"
+#     "1.0.0.1:21117",
+#     "[2606:4700:4700::1001]:21117"
 # ]
 
 [extra]
 # 设为 true 强制走中继，跳过直连和局域网连接。排查打洞问题时可临时开启。
 always_use_relay = false
 
-# 设为 true 时，拒绝服务器密钥不匹配的连接请求。
+# 校验客户端提交的服务器公钥。
 enforce_key = true
+
+# 中继密钥校验默认关闭，需要时可单独开启。
+enforce_relay_key = false
 
 # 中继带宽按上下行合计，单位为 Mbps（兆比特/秒）。以下两项设为 0 表示不限速。
 single_bandwidth = 0     # 单个中继会话的带宽上限

@@ -44,6 +44,7 @@ type RuntimeConfig struct {
 	MaxConnections     int64
 	MaxFrameSize       uint
 	EnforceKey         bool
+	EnforceRelayKey    bool
 	RelayBufferSize    int
 }
 
@@ -106,6 +107,7 @@ type extraConfig struct {
 	MaxConnections     int64    `toml:"max_connections"`
 	MaxFrameSize       uint     `toml:"max_frame_size"`
 	EnforceKey         bool     `toml:"enforce_key"`
+	EnforceRelayKey    bool     `toml:"enforce_relay_key"`
 	RelayBufferSize    int      `toml:"relay_buffer_size"`
 }
 
@@ -186,7 +188,7 @@ func loadConfig() (RuntimeConfig, error) {
 		Extra: extraConfig{
 			MaxConnections: config.MaxConnections, MaxFrameSize: config.MaxFrameSize,
 			LimitSpeed: config.LimitSpeed, DowngradeThreshold: config.DowngradeThreshold, DowngradeAfter: config.DowngradeAfter,
-			EnforceKey: config.EnforceKey, RelayBufferSize: config.RelayBufferSize,
+			EnforceKey: config.EnforceKey, EnforceRelayKey: config.EnforceRelayKey, RelayBufferSize: config.RelayBufferSize,
 		},
 	}
 	decoder := toml.NewDecoder(bytes.NewReader(data))
@@ -206,7 +208,7 @@ func loadConfig() (RuntimeConfig, error) {
 		LogLevel: file.Log.Level, LogColor: file.Log.Color,
 		MaxLogSize: file.Log.MaxSize, MaxLogFiles: file.Log.MaxFiles,
 		MaxConnections: file.Extra.MaxConnections, MaxFrameSize: file.Extra.MaxFrameSize,
-		EnforceKey: file.Extra.EnforceKey, RelayBufferSize: file.Extra.RelayBufferSize,
+		EnforceKey: file.Extra.EnforceKey, EnforceRelayKey: file.Extra.EnforceRelayKey, RelayBufferSize: file.Extra.RelayBufferSize,
 	}
 	configDirectory := filepath.Dir(path)
 	config.DataDirectory = resolveConfigPath(configDirectory, config.DataDirectory)

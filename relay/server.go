@@ -57,7 +57,7 @@ func handlerMsg(msg []byte, writer *transport.Writer, waiting *waitingPool) {
 		if rr == nil {
 			return
 		}
-		if !transport.KeyMatches(rr.GetLicenceKey()) {
+		if !transport.RelayKeyMatches(rr.GetLicenceKey()) {
 			transport.Error("Relay authentication failed from %s: invalid key", writer.GetAddrStr())
 			writer.SendMsg(protocol.NewRendezvousMessage(&protocol.RelayResponse{
 				RefuseReason: "Invalid connection key",
