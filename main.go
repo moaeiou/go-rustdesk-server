@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"flag"
 	"fmt"
 	"go-rustdesk-server/command"
@@ -14,27 +15,31 @@ import (
 	"time"
 )
 
+//go:embed config.toml
+var defaultConfig []byte
+
 func main() {
 	os.Exit(run())
 }
 
 func run() int {
+	var configPath string
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
 		case "run":
 			flags := flag.NewFlagSet("run", flag.ContinueOnError)
 			flags.SetOutput(os.Stderr)
-			configPath := flags.String("c", "", "path to config.toml")
-			flags.StringVar(configPath, "config", "", "path to config.toml")
-			if err := flags.Parse(os.Args[2:]); err != nil || flags.NArg() != 0 {
-				command.PrintHelp()
+			flags.StringVar(&configPath, "c", "", "path to config.toml")
+			flags.StringVar(&configPath, "config", "", "path to config.toml")
+			if err := flags.Parse(os.Args[2:]); err != nil {
+				if err == flag.ErrHelp {
+					return 0
+				}
 				return 2
 			}
-			if *configPath != "" {
-				if err := transport.LoadConfigFile(*configPath); err != nil {
-					transport.Error("%v", err)
-					return 1
-				}
+			if flags.NArg() != 0 {
+				fmt.Fprintln(os.Stderr, "run does not accept positional arguments. Use run --help for options.")
+				return 2
 			}
 		case "genkeypair":
 			if len(os.Args) != 2 {
@@ -68,6 +73,10 @@ func run() int {
 			command.PrintHelp()
 			return 2
 		}
+	}
+	if err := transport.LoadConfig(defaultConfig, configPath); err != nil {
+		transport.Error("%v", err)
+		return 1
 	}
 	if err := transport.PrepareDataDir(); err != nil {
 		transport.Error("%v", err)

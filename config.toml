@@ -1,6 +1,6 @@
 [log]
 log_path = "rdks.log"    # 日志路径，相对路径以配置文件所在目录为准
-log_level = "info"       # info 显示全部，warn 显示警告和错误，error 仅显示错误（含连接失败）
+log_level = "info"       # debug 含每条收发消息，info 显示服务和会话，warn 显示警告和错误，error 仅显示错误
 log_color = true         # 控制台彩色日志
 max_size = 10485760      # 单个日志文件的轮转阈值，单位为字节（默认10 MiB）
 max_files = 4            # 日志轮转保留的文件数
@@ -37,7 +37,7 @@ rendezvous_servers = []
 # ]
 
 [extra]
-# 设为 true 强制走中继，跳过直连和局域网连接。排查打洞问题时可临时开启。
+# 设为 true 时对打洞请求指定对称 NAT，优先使用中继。同一公网 IP 或同一局域网仍会请求本地地址。
 always_use_relay = false
 
 # 校验客户端提交的服务器公钥。

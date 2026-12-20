@@ -58,7 +58,7 @@ func (w *Writer) Copy(destination *Writer) {
 		Error("Relay stream failed after %s bytes=%d/%d: %v", time.Since(started).Round(time.Millisecond), first.bytes, second.bytes, first.err)
 		return
 	}
-	Info("RELAY stream closed duration=%s bytes=%d/%d", time.Since(started).Round(time.Millisecond), first.bytes, second.bytes)
+	Info("Relay stream closed duration=%s bytes=%d/%d", time.Since(started).Round(time.Millisecond), first.bytes, second.bytes)
 }
 
 func writeAll(writer io.Writer, data []byte) (int, error) {

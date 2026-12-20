@@ -6,11 +6,45 @@ import (
 	"testing"
 )
 
-func TestDifferentFamilies(t *testing.T) {
-	if !differentFamilies("192.0.2.1", "2001:db8::1") || !differentFamilies("2001:db8::1", "192.0.2.1") || differentFamilies("::ffff:192.0.2.1", "192.0.2.2") {
-		t.Fatal("unexpected relay selection")
+func TestPunchRoute(t *testing.T) {
+	const v4, v6 = "192.0.2.1", "2001:db8::1"
+	const direct, relay = protocol.NatType_ASYMMETRIC, protocol.NatType_SYMMETRIC
+	for _, tc := range []struct {
+		name, from, to                   string
+		force, ws, peerLAN, requesterLAN bool
+		input, want                      protocol.NatType
+		local                            bool
+	}{
+		{"v4 to v6", v4, v6, false, false, false, false, direct, direct, false},
+		{"v6 to v4", v6, v4, false, false, false, false, direct, direct, false},
+		{"client symmetric", v4, v6, false, false, false, false, relay, relay, false},
+		{"forced", v4, v6, true, false, false, false, direct, relay, false},
+		{"LAN peer", v4, v6, false, false, true, false, direct, relay, false},
+		{"LAN requester", v4, v6, false, false, false, true, direct, relay, false},
+		{"both LAN", v4, v6, false, false, true, true, direct, direct, true},
+		{"same address", v4, v4, true, false, false, false, direct, relay, true},
+		{"websocket", v4, v4, false, true, false, false, direct, direct, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			nat, local := punchRoute(tc.input, tc.force, tc.ws, tc.peerLAN, tc.requesterLAN, tc.from, tc.to)
+			if nat != tc.want || local != tc.local {
+				t.Fatalf("got NAT %v local %v, want %v %v", nat, local, tc.want, tc.local)
+			}
+		})
 	}
 }
+
+func TestRelayReplyAddress(t *testing.T) {
+	old := transport.Config
+	defer func() { transport.Config = old }()
+	transport.Config.DualStackRelay = false
+	for _, addr := range []string{"", "relay.example:21117", "[2001:db8::1]:21117"} {
+		if got := relayReplyAddress(addr, "192.0.2.1:21117"); got != addr {
+			t.Fatalf("got %q want %q", got, addr)
+		}
+	}
+}
+
 func TestPunchRelayReply(t *testing.T) {
 	for _, addr := range []string{"192.0.2.1:48582", "[2001:db8::1]:52324"} {
 		writer := &transport.Writer{}

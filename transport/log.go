@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 const (
@@ -17,6 +18,7 @@ const (
 )
 
 var (
+	logMu     sync.Mutex
 	Logger    *log.Logger
 	logOutput *rotatingLog
 )
@@ -90,33 +92,50 @@ func (w *rotatingLog) destroyExpiredBackups() error {
 
 func (w *rotatingLog) Close() error { w.mu.Lock(); defer w.mu.Unlock(); return w.file.Close() }
 
-func Info(format string, v ...any) {
-	if Config.LogLevel == "error" || Config.LogLevel == "warn" {
-		return
+func Debug(format string, v ...any) {
+	if Config.LogLevel == "debug" {
+		emit(os.Stdout, "DEBUG", "\033[90m", fmt.Sprintf(format, v...))
 	}
-	emit(os.Stdout, "INFO", "", "", fmt.Sprintf(format, v...))
+}
+
+func Info(format string, v ...any) {
+	if Config.LogLevel != "error" && Config.LogLevel != "warn" {
+		emit(os.Stdout, "INFO", "\033[36m", fmt.Sprintf(format, v...))
+	}
 }
 
 func Warn(format string, v ...any) {
 	if Config.LogLevel != "error" {
-		emit(os.Stderr, "WARN", "Warning: ", colorYellow, fmt.Sprintf(format, v...))
+		emit(os.Stderr, "WARN", colorYellow, fmt.Sprintf(format, v...))
 	}
 }
 
 func Error(format string, v ...any) {
-	emit(os.Stderr, "ERROR", "Error: ", colorRed, fmt.Sprintf(format, v...))
+	emit(os.Stderr, "ERROR", colorRed, fmt.Sprintf(format, v...))
 }
 
-func emit(out *os.File, level, prefix, color, msg string) {
-	if Logger != nil {
-		if err := Logger.Output(2, "["+level+"] "+msg); err != nil {
-			fmt.Fprintln(os.Stderr, "Error: writing log:", err)
-		}
+var logEscaper = strings.NewReplacer("\r", "\\r", "\n", "\\n", "\x1b", "\\x1b")
+
+const logTimeLayout = "2006-01-02 15:04:05.000"
+
+func emit(out *os.File, level, color, msg string) {
+	logMu.Lock()
+	defer logMu.Unlock()
+	// Before startup, command errors are plain diagnostics on stderr.
+	if Logger == nil {
+		fmt.Fprintln(out, level+": "+msg)
+		return
 	}
-	if prefix != "" && Config.LogColor && isTerminal(out) {
-		prefix = color + prefix + colorReset
+	stamp := time.Now().Format(logTimeLayout)
+	label := fmt.Sprintf("%-7s", "["+level+"]")
+	msg = logEscaper.Replace(msg)
+	if err := Logger.Output(2, stamp+" "+label+" "+msg); err != nil {
+		fmt.Fprintln(os.Stderr, "Error writing log:", err)
 	}
-	fmt.Fprintln(out, prefix+msg)
+	if Config.LogColor && isTerminal(out) {
+		label = color + label + colorReset
+	}
+	fmt.Fprintln(out, stamp, label, msg)
 }
 
 func isTerminal(out *os.File) bool {
@@ -139,12 +158,15 @@ func Log() error {
 	if info, statErr := f.Stat(); statErr == nil {
 		logOutput.size = info.Size()
 	}
-	Logger = log.New(logOutput, "", log.LstdFlags)
+	Logger = log.New(logOutput, "", 0)
 	return nil
 }
 
 func CloseLog() {
+	logMu.Lock()
+	defer logMu.Unlock()
 	if logOutput != nil {
 		_ = logOutput.Close()
+		Logger, logOutput = nil, nil
 	}
 }

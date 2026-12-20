@@ -26,3 +26,25 @@ func TestRelayFailureResponse(t *testing.T) {
 		}
 	}
 }
+
+func TestRelayAcknowledgement(t *testing.T) {
+	reply := &protocol.RelayResponse{SocketAddr: protocol.EncodeAddr("192.0.2.1:1234"), Version: "1.4.6"}
+	got := relayForRequester(reply, "relay.example:21117", &Peer{ID: "123456789"})
+	if !proto.Equal(got, &protocol.RelayResponse{Version: reply.Version}) {
+		t.Fatalf("unexpected acknowledgement: %v", got)
+	}
+	if len(reply.SocketAddr) == 0 {
+		t.Fatal("original reply mutated")
+	}
+}
+
+func TestDifferentRelayFamily(t *testing.T) {
+	for target, want := range map[string]bool{"2001:db8::1": true, "[2001:db8::1]:21117": true, "[::ffff:192.0.2.1]:21117": false, "192.0.2.1": false, "relay.example:21117": false, "": false} {
+		if differentRelayFamily("192.0.2.2:1234", target) != want {
+			t.Errorf("unexpected result for %q", target)
+		}
+	}
+	if !differentRelayFamily("[2001:db8::2]:1234", "192.0.2.1:21117") {
+		t.Error("missed IPv6 requester")
+	}
+}

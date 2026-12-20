@@ -67,7 +67,7 @@ func LoadKey() error {
 	}
 
 	pkStr = string(pubText)
-	Info("key= %s", pkStr)
+	Info("Server public key: %s", pkStr)
 	return nil
 }
 

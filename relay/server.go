@@ -41,7 +41,7 @@ func handlerMsg(msg []byte, writer *transport.Writer, waiting *waitingPool) {
 		writer.Close()
 		return
 	}
-	transport.Info("RELAY-RX %s len %d", writer.GetAddrStr(), len(msg))
+
 	envelope := protocol.RendezvousMessage{}
 	if err := proto.Unmarshal(msg, &envelope); err != nil || envelope.Union == nil {
 		if err != nil {
@@ -50,7 +50,7 @@ func handlerMsg(msg []byte, writer *transport.Writer, waiting *waitingPool) {
 		return
 	}
 	msgType := reflect.TypeOf(envelope.Union).String()
-	transport.Info("RELAY-RX type %s from %s", msgType, writer.GetAddrStr())
+	transport.Debug("Relay handshake from %s (%d bytes)", writer.GetAddrStr(), len(msg))
 	switch msgType {
 	case protocol.TypeRendezvousMessageRequestRelay:
 		rr := envelope.GetRequestRelay()
@@ -70,14 +70,14 @@ func handlerMsg(msg []byte, writer *transport.Writer, waiting *waitingPool) {
 			transport.Error("reject invalid relay UUID from %s", writer.GetAddrStr())
 			return
 		}
-		transport.Info("Relay request from %s", writer.GetAddrStr())
+
 		writer.Detach()
 		w := waiting.match(uuid, writer)
 		if w == nil {
-			transport.Info("RELAY waiting for peer %s", uuid)
+			transport.Info("Relay waiting for second connection session=%s connected=%s", transport.RelaySessionID(uuid), writer.GetAddrStr())
 		} else {
 			w.Detach()
-			transport.Info("RELAY pairing %s <-> %s", writer.GetAddrStr(), w.GetAddrStr())
+			transport.Info("Relay paired session=%s endpoints=%s <-> %s", transport.RelaySessionID(uuid), w.GetAddrStr(), writer.GetAddrStr())
 			transport.RemoveWriter(writer)
 			transport.RemoveWriter(w)
 			go writer.Copy(w)

@@ -111,30 +111,26 @@ type extraConfig struct {
 	RelayBufferSize    int      `toml:"relay_buffer_size"`
 }
 
-var Config, configLoadError = loadConfig()
+var Config RuntimeConfig
 
-// LoadConfigFile replaces the startup configuration with the file selected by
-// the run command. It must be called before any server goroutines are started.
-func LoadConfigFile(path string) error {
+// LoadConfig applies an optional external file over the embedded defaults before startup.
+func LoadConfig(defaults []byte, path string) error {
+	if path == "" {
+		path = os.Getenv("RUSTDESK_CONFIG")
+	}
+	required := path != ""
+	if !required {
+		path = configFileName
+	}
 	absolute, err := filepath.Abs(path)
 	if err != nil {
 		return fmt.Errorf("resolve config %s: %w", path, err)
 	}
-	previous, existed := os.LookupEnv("RUSTDESK_CONFIG")
-	if err := os.Setenv("RUSTDESK_CONFIG", absolute); err != nil {
-		return fmt.Errorf("select config %s: %w", absolute, err)
-	}
-	loaded, loadErr := loadConfig()
-	if existed {
-		_ = os.Setenv("RUSTDESK_CONFIG", previous)
-	} else {
-		_ = os.Unsetenv("RUSTDESK_CONFIG")
-	}
-	if loadErr != nil {
-		return loadErr
+	loaded, err := loadConfig(defaults, absolute, required)
+	if err != nil {
+		return err
 	}
 	Config = loaded
-	configLoadError = nil
 	PortHTTPAPI = Config.HTTPPort
 	PortNAT = Config.NATPort
 	PortSignal = Config.IDPort
@@ -144,59 +140,31 @@ func LoadConfigFile(path string) error {
 	return nil
 }
 
-func loadConfig() (RuntimeConfig, error) {
-	baseDirectory := executableDir()
-	config := RuntimeConfig{
-		Bind:       "::",
-		LimitSpeed: 32, DowngradeThreshold: 0.66, DowngradeAfter: 1800,
-		HTTPPort:        21114,
-		NATPort:         21115,
-		IDPort:          21116,
-		RelayPort:       21117,
-		WebSocketPort:   21118,
-		WebAPIPort:      21119,
-		DataDirectory:   baseDirectory,
-		LogPath:         filepath.Join(baseDirectory, "rdks.log"),
-		LogLevel:        "info",
-		LogColor:        true,
-		MaxLogSize:      10 << 20,
-		MaxLogFiles:     4,
-		MaxConnections:  4096,
-		MaxFrameSize:    16 << 20,
-		EnforceKey:      true,
-		RelayBufferSize: 0,
+func loadConfig(defaults []byte, path string, required bool) (RuntimeConfig, error) {
+	var file configFile
+	decode := func(data []byte) error {
+		decoder := toml.NewDecoder(bytes.NewReader(data))
+		decoder.DisallowUnknownFields()
+		return decoder.Decode(&file)
 	}
-	path, required := configPath()
+	if err := decode(defaults); err != nil {
+		return RuntimeConfig{}, fmt.Errorf("parse embedded defaults: %w", err)
+	}
+
+	// Preserve the existing key and log locations for standalone binaries.
+	configDirectory := executableDir()
+	file.Base.DataDirectory = resolveConfigPath(configDirectory, file.Base.DataDirectory)
+	file.Log.Path = resolveConfigPath(configDirectory, file.Log.Path)
 	data, err := os.ReadFile(path)
-	if os.IsNotExist(err) && !required {
-		return config, nil
+	if err == nil {
+		if err := decode(data); err != nil {
+			return RuntimeConfig{}, fmt.Errorf("parse config %s: %w", path, err)
+		}
+		configDirectory = filepath.Dir(path)
+	} else if required || !os.IsNotExist(err) {
+		return RuntimeConfig{}, fmt.Errorf("read config: %w", err)
 	}
-	if err != nil {
-		return config, fmt.Errorf("read config %s: %w", path, err)
-	}
-	file := configFile{
-		Base: baseConfig{
-			Listen:   config.Bind,
-			HTTPPort: config.HTTPPort, NATPort: config.NATPort, IDPort: config.IDPort,
-			RelayPort: config.RelayPort, WebSocketPort: config.WebSocketPort, WebAPIPort: config.WebAPIPort,
-			DataDirectory: config.DataDirectory,
-		},
-		Log: logConfig{
-			Path: config.LogPath, Level: config.LogLevel, Color: config.LogColor,
-			MaxSize: config.MaxLogSize, MaxFiles: config.MaxLogFiles,
-		},
-		Extra: extraConfig{
-			MaxConnections: config.MaxConnections, MaxFrameSize: config.MaxFrameSize,
-			LimitSpeed: config.LimitSpeed, DowngradeThreshold: config.DowngradeThreshold, DowngradeAfter: config.DowngradeAfter,
-			EnforceKey: config.EnforceKey, EnforceRelayKey: config.EnforceRelayKey, RelayBufferSize: config.RelayBufferSize,
-		},
-	}
-	decoder := toml.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&file); err != nil {
-		return config, fmt.Errorf("parse config %s: %w", path, err)
-	}
-	config = RuntimeConfig{
+	config := RuntimeConfig{
 		Bind: file.Base.Listen, DualStackRelay: file.Base.DualStackRelay,
 		RelayServers: []string(file.Base.RelayServers), RendezvousServers: file.Base.RendezvousServers, ConfigSerial: file.Base.ConfigSerial,
 		AlwaysUseRelay: file.Extra.AlwaysUseRelay, UDPReceiveBuffer: file.Extra.UDPReceiveBuffer,
@@ -210,24 +178,9 @@ func loadConfig() (RuntimeConfig, error) {
 		MaxConnections: file.Extra.MaxConnections, MaxFrameSize: file.Extra.MaxFrameSize,
 		EnforceKey: file.Extra.EnforceKey, EnforceRelayKey: file.Extra.EnforceRelayKey, RelayBufferSize: file.Extra.RelayBufferSize,
 	}
-	configDirectory := filepath.Dir(path)
 	config.DataDirectory = resolveConfigPath(configDirectory, config.DataDirectory)
 	config.LogPath = resolveConfigPath(configDirectory, config.LogPath)
 	return config, nil
-}
-
-func configPath() (string, bool) {
-	if path := os.Getenv("RUSTDESK_CONFIG"); path != "" {
-		absolute, err := filepath.Abs(path)
-		if err == nil {
-			return absolute, true
-		}
-		return path, true
-	}
-	if path, err := filepath.Abs(configFileName); err == nil {
-		return path, false
-	}
-	return configFileName, false
 }
 
 func resolveConfigPath(directory, path string) string {
@@ -249,9 +202,6 @@ func ListenAddress(port int) string { return net.JoinHostPort(Config.Bind, strco
 func DataDir() string               { return Config.DataDirectory }
 
 func PrepareDataDir() error {
-	if configLoadError != nil {
-		return configLoadError
-	}
 	ports := map[string]int{
 		"http_port": Config.HTTPPort, "nat_port": Config.NATPort,
 		"id_port": Config.IDPort, "relay_port": Config.RelayPort,
@@ -297,7 +247,7 @@ func PrepareDataDir() error {
 	if Config.RelayBufferSize != 0 && (Config.RelayBufferSize < 64<<10 || Config.RelayBufferSize > 16<<20) {
 		return fmt.Errorf("relay_buffer_size must be 0 or between 65536 and 16777216 bytes")
 	}
-	if Config.LogLevel != "info" && Config.LogLevel != "warn" && Config.LogLevel != "error" {
+	if Config.LogLevel != "debug" && Config.LogLevel != "info" && Config.LogLevel != "warn" && Config.LogLevel != "error" {
 		return fmt.Errorf("invalid log_level %q", Config.LogLevel)
 	}
 	if Config.MaxLogSize < 1024 {

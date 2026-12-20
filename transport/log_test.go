@@ -4,13 +4,14 @@ import (
 	"bytes"
 	"log"
 	"os"
+	"regexp"
 	"testing"
 )
 
 func TestLogLevels(t *testing.T) {
 	cfg, logger, out, stderr := Config, Logger, os.Stdout, os.Stderr
 	defer func() { Config, Logger, os.Stdout, os.Stderr = cfg, logger, out, stderr }()
-	for _, level := range []string{"info", "warn", "error"} {
+	for _, level := range []string{"debug", "info", "warn", "error"} {
 		Config.LogLevel = level
 		Config.LogColor = true
 		var file bytes.Buffer
@@ -25,6 +26,7 @@ func TestLogLevels(t *testing.T) {
 			return f
 		}
 		os.Stdout, os.Stderr = capture(), capture()
+		Debug("packet")
 		Info("ready")
 		Warn("late")
 		Error("connection %s", "failed")
@@ -36,16 +38,18 @@ func TestLogLevels(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		expectedOut, expectedErr, expectedFile := "", "Error: connection failed\n", "[ERROR] connection failed\n"
+		stamp := regexp.MustCompile(`(?m)^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} `)
+		expectedOut, expectedErr := "", "[ERROR] connection failed\n"
 		if level != "error" {
-			expectedErr = "Warning: late\n" + expectedErr
-			expectedFile = "[WARN] late\n" + expectedFile
+			expectedErr = "[WARN]  late\n" + expectedErr
 		}
-		if level == "info" {
-			expectedOut = "ready\n"
-			expectedFile = "[INFO] ready\n" + expectedFile
+		if level == "info" || level == "debug" {
+			expectedOut = "[INFO]  ready\n"
 		}
-		if stdout.String() != expectedOut || errors.String() != expectedErr || file.String() != expectedFile {
+		if level == "debug" {
+			expectedOut = "[DEBUG] packet\n" + expectedOut
+		}
+		if stamp.ReplaceAllString(stdout.String(), "") != expectedOut || stamp.ReplaceAllString(errors.String(), "") != expectedErr || stdout.String()+errors.String() != file.String() || !stamp.Match(file.Bytes()) {
 			t.Fatalf("%s stdout=%q stderr=%q file=%q", level, stdout.String(), errors.String(), file.String())
 		}
 	}

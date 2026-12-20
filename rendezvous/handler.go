@@ -5,17 +5,18 @@ import (
 	"go-rustdesk-server/transport"
 	"google.golang.org/protobuf/proto"
 	"reflect"
+	"strings"
 )
 
 func handlerMsg(msg []byte, writer *transport.Writer) {
-	transport.Info("RX %s %s len %d", writer.Type(), writer.GetAddrStr(), len(msg))
+
 	envelope := protocol.RendezvousMessage{}
 	if err := proto.Unmarshal(msg, &envelope); err != nil {
 		transport.Error("unmarshal from %s: %v", writer.GetAddrStr(), err)
 		return
 	}
 	if envelope.Union == nil {
-		transport.Info("empty Union from %s", writer.GetAddrStr())
+		transport.Debug("empty Union from %s", writer.GetAddrStr())
 		return
 	}
 	if !requestLimiter.Allow(writer.GetAddr().GetIP()) {
@@ -27,7 +28,7 @@ func handlerMsg(msg []byte, writer *transport.Writer) {
 		transport.Warn("ignore %s over UDP from %s", msgType, writer.GetAddrStr())
 		return
 	}
-	transport.Info("RX type %s from %s %s", msgType, writer.Type(), writer.GetAddrStr())
+	transport.Debug("Received %s via %s from %s (%d bytes)", strings.TrimPrefix(msgType, "*protocol.RendezvousMessage_"), writer.Type(), writer.GetAddrStr(), len(msg))
 	var response proto.Message
 	switch msgType {
 	case protocol.TypeRendezvousMessagePunchHoleRequest:
@@ -90,7 +91,7 @@ func handlerMsg(msg []byte, writer *transport.Writer) {
 			response = protocol.NewRendezvousMessage(RendezvousMessageOnlineRequest(req))
 		}
 	default:
-		transport.Info("RX unknown type %s", msgType)
+		transport.Debug("RX unknown type %s", msgType)
 	}
 	if response != nil {
 		writer.SendMsg(response)

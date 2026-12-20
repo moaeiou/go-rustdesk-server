@@ -1,6 +1,8 @@
 package transport
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"net"
 	"net/netip"
 
@@ -8,6 +10,12 @@ import (
 	"strings"
 	"sync/atomic"
 )
+
+// RelaySessionID correlates signalling and data connections without logging the pairing token.
+func RelaySessionID(uuid string) string {
+	sum := sha256.Sum256([]byte(uuid))
+	return hex.EncodeToString(sum[:6])
+}
 
 // RelayServerAddresses returns endpoints for the requester and peer respectively.
 func RelayServerAddresses(writer *Writer, peerIP string) (string, string) {

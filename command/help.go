@@ -8,7 +8,7 @@ func PrintHelp() {
 	fmt.Println("Usage:")
 	fmt.Println("  go-rustdesk-server [command]")
 	fmt.Println("Commands:")
-	fmt.Println("  (none)              Start using ./config.toml (compatibility)")
+	fmt.Println("  (none)              Start with built-in defaults or ./config.toml")
 	fmt.Println("  run                 Start the RustDesk server")
 	fmt.Println("    -c, --config PATH Load configuration from PATH")
 	fmt.Println("  genkeypair          Print a new Ed25519 key pair (does not overwrite files)")

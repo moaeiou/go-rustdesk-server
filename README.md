@@ -24,21 +24,31 @@ udp 21116
 
 ### 直接运行
 
-1. 下载发布包，进入包含可执行文件和 `config.toml` 的目录。
+只需下载可执行文件，放在可写目录中。Linux 和 macOS 用户首次运行前请添加执行权限。
 
-2. 为可执行文件添加执行权限（Windows 用户可跳过此步骤）：
 ```bash
 chmod +x go-rustdesk-server
+./go-rustdesk-server
 ```
 
-3. 使用配置文件启动服务：
+程序内置了 [config.toml](config.toml) 的默认设置。没有外部配置时，密钥、设备数据和日志保存在可执行文件所在目录，不会自动写出配置文件。客户端填写 ID 服务器和启动时显示的公钥，中继服务器留空。按 `Ctrl+C` 停止服务。
+
+### 自定义配置
+
+程序依次查找 `run -c` 指定的文件、环境变量 `RUSTDESK_CONFIG` 指定的文件和当前工作目录下的 `config.toml`，只读取其中优先级最高的一个。显式指定的文件必须存在。配置中的相对路径以配置文件所在目录为准。
+
+只需填写要修改的选项。例如，在 `config.toml` 中开启详细日志，其余选项沿用内置默认值。
+
+```toml
+[log]
+log_level = "debug"
+```
+
+也可以指定其他路径。
+
 ```bash
-./go-rustdesk-server run -c ./config.toml
+./go-rustdesk-server run -c /path/to/config.toml
 ```
-
-按 `Ctrl+C` 可停止服务。
-
-请根据实际网络环境修改 `config.toml` 中的监听地址和端口。
 
 ### 作为 systemd 服务运行
 
@@ -48,8 +58,16 @@ chmod +x go-rustdesk-server
 
 ```bash
 useradd -rs /sbin/nologin rustdesk
-mkdir -p /etc/go-rustdesk-server
-chown -R rustdesk:rustdesk /etc/go-rustdesk-server/
+mkdir -p /etc/go-rustdesk-server /var/lib/rustdesk
+chown rustdesk:rustdesk /var/lib/rustdesk
+if [ ! -e /etc/go-rustdesk-server/config.toml ]; then
+  cat > /etc/go-rustdesk-server/config.toml <<'EOF'
+[base]
+data_dir = "/var/lib/rustdesk"
+[log]
+log_path = "/var/lib/rustdesk/rdks.log"
+EOF
+fi
 ```
 
 然后写入服务文件：

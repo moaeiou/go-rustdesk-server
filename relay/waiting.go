@@ -10,6 +10,7 @@ import (
 const relayWaitTimeout = 30 * time.Second
 
 type waitingPeer struct {
+	session string
 	writer  *transport.Writer
 	expires time.Time
 }
@@ -30,7 +31,7 @@ func (p *waitingPool) match(uuid string, writer *transport.Writer) *transport.Wr
 		delete(p.entries, uuid)
 		return peer.writer
 	}
-	p.entries[uuid] = waitingPeer{writer: writer, expires: time.Now().Add(relayWaitTimeout)}
+	p.entries[uuid] = waitingPeer{session: transport.RelaySessionID(uuid), writer: writer, expires: time.Now().Add(relayWaitTimeout)}
 	return nil
 }
 
@@ -54,12 +55,11 @@ func (p *waitingPool) expire(now time.Time) {
 		if !now.Before(peer.expires) {
 			delete(p.entries, uuid)
 			expired = append(expired, peer)
-
 		}
 	}
 	p.mu.Unlock()
 	for _, peer := range expired {
-		transport.Error("Relay pairing timed out after %s for %s", relayWaitTimeout, peer.writer.GetAddrStr())
+		transport.Error("Relay pairing timed out session=%s first_endpoint=%s: no matching handshake within %s", peer.session, peer.writer.GetAddrStr(), relayWaitTimeout)
 		peer.writer.Close()
 	}
 }

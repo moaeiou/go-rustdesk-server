@@ -4,6 +4,7 @@ import (
 	"go-rustdesk-server/protocol"
 	"go-rustdesk-server/transport"
 	"google.golang.org/protobuf/proto"
+	"net/netip"
 	"time"
 )
 
@@ -33,7 +34,7 @@ func RendezvousMessageRequestRelay(req *protocol.RequestRelay, writer *transport
 	if transport.Config.DualStackRelay && len(transport.Config.RelayServers) == 2 {
 		relayAddress, peerRelay = transport.RelayServerAddresses(writer, peer.IP)
 	}
-	transport.Info("Relay request id=%s advertised=%s peer_relay=%s requester=%s peer=%s", req.GetId(), relayAddress, peerRelay, writer.GetAddrStr(), peer.IP)
+	transport.Info("Relay requested session=%s id=%s requester=%s peer=%s relay=%q", transport.RelaySessionID(req.GetUuid()), req.Id, writer.GetAddrStr(), peer.IP, peerRelay)
 	forwarded := proto.Clone(req).(*protocol.RequestRelay)
 	// The peer echoes this address in RelayResponse. It is the correlation key
 	// for the requesting TCP connection; RelayResponse.id is optional.
@@ -58,7 +59,7 @@ func RendezvousMessageRequestRelay(req *protocol.RequestRelay, writer *transport
 	var response *protocol.RelayResponse
 	select {
 	case <-writer.Done():
-		transport.Error("Requester disconnected before relay reply id=%s", req.Id)
+		transport.Debug("Requester closed signalling connection before relay reply id=%s", req.Id)
 		return nil
 	case result := <-pending.result:
 		response, _ = result.Message.(*protocol.RelayResponse)
@@ -66,18 +67,25 @@ func RendezvousMessageRequestRelay(req *protocol.RequestRelay, writer *transport
 			return refuse("Unexpected relay response")
 		}
 	case <-time.After(signalingTimeout):
-		return refuse("Peer did not respond to relay request within 30 seconds")
+		return refuse("No relay acknowledgement received within 30 seconds")
 	}
 	if response.GetRefuseReason() != "" {
 		transport.Error("Relay refused id=%s: %q", req.Id, response.GetRefuseReason())
 		return &protocol.RelayResponse{RefuseReason: response.GetRefuseReason()}
 	}
-	response = proto.Clone(response).(*protocol.RelayResponse)
+	return relayForRequester(response, relayAddress, peer)
+}
+
+func relayForRequester(reply *protocol.RelayResponse, relayAddress string, peer *Peer) *protocol.RelayResponse {
+	response := proto.Clone(reply).(*protocol.RelayResponse)
 	// socket_addr only routes the response inside the rendezvous server and
 	// must not be exposed back to the requester as a peer endpoint.
 	response.SocketAddr = nil
 	response.RelayServer = relayReplyAddress(response.GetRelayServer(), relayAddress)
-	response.Union = &protocol.RelayResponse_Pk{Pk: transport.GetSignPK(response.GetVersion(), req.GetId(), peer.PK)}
+	response.Union = nil
+	if reply.GetId() != "" && reply.GetId() == peer.ID {
+		response.Union = &protocol.RelayResponse_Pk{Pk: transport.GetSignPK(response.GetVersion(), peer.ID, peer.PK)}
+	}
 	return response
 }
 
@@ -96,6 +104,38 @@ func RendezvousMessageRelayResponse(writer *transport.Writer, req *protocol.Rela
 }
 
 func RendezvousMessagePunchHoleSent(req *protocol.PunchHoleSent, writer *transport.Writer) {
-	transport.Info("PunchHoleSent id=%s relay=%s natType=%v", req.GetId(), req.GetRelayServer(), req.GetNatType())
+	transport.Debug("Punch reply id=%s relay=%q nat=%v", req.Id, req.GetRelayServer(), req.GetNatType())
 	msgNotifier.publish(protocol.DecodeAddr(req.GetSocketAddr()), writer, req)
+}
+
+// A different address family is diagnostic context, not proof of a failed connection.
+func logRelayTarget(requester, target, uuid string) {
+	if target == "" {
+		return
+	}
+	session := ""
+	if uuid != "" {
+		session = " session=" + transport.RelaySessionID(uuid)
+	}
+	if differentRelayFamily(requester, target) {
+		transport.Warn("Relay address family differs from signalling%s requester=%s relay=%q (check reachability from requester)", session, requester, target)
+		return
+	}
+	transport.Info("Relay address returned%s requester=%s relay=%q", session, requester, target)
+}
+
+func differentRelayFamily(requester, target string) bool {
+	src, err := netip.ParseAddrPort(requester)
+	if err != nil {
+		return false
+	}
+	dst, err := netip.ParseAddr(target)
+	if err != nil {
+		endpoint, err := netip.ParseAddrPort(target)
+		if err != nil {
+			return false
+		}
+		dst = endpoint.Addr()
+	}
+	return src.Addr().Unmap().Is4() != dst.Unmap().Is4()
 }

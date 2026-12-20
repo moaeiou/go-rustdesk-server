@@ -18,7 +18,7 @@ func (w *Writer) SendMsg(message proto.Message) error {
 	if err != nil {
 		Error("send %T to %s %s failed: %v", message, w.Type(), w.GetAddrStr(), err)
 	} else {
-		Info("Sent %T to %s %s", message, w.Type(), w.GetAddrStr())
+		Debug("Sent %T to %s %s", message, w.Type(), w.GetAddrStr())
 	}
 	return err
 }

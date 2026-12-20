@@ -4,9 +4,7 @@ import (
 	"go-rustdesk-server/internal/network"
 	"go-rustdesk-server/protocol"
 	"go-rustdesk-server/transport"
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
-	"net/netip"
 	"time"
 )
 
@@ -51,17 +49,20 @@ func RendezvousMessagePunchHoleRequest(req *protocol.PunchHoleRequest, writer *t
 	peerIsLAN := network.OnLocalSubnet(peer.IP)
 	requesterIP := writer.GetAddr().GetIP()
 	requesterIsLAN := network.OnLocalSubnet(requesterIP)
-	forceRelay := transport.Config.AlwaysUseRelay || differentFamilies(requesterIP, peer.IP)
-	natType := req.GetNatType()
-	if forceRelay || writer.IsWebSocket() || peerIsLAN != requesterIsLAN {
-		natType = protocol.NatType_SYMMETRIC
-	}
-	sameIntranet := shouldFetchLocalAddr(
-		forceRelay, writer.IsWebSocket(), peerIsLAN, requesterIsLAN,
-		requesterIP, peer.IP,
-	)
+	natType, sameIntranet := punchRoute(req.GetNatType(), transport.Config.AlwaysUseRelay,
+		writer.IsWebSocket(), peerIsLAN, requesterIsLAN, requesterIP, peer.IP)
 	relayAddress, peerRelay := transport.RelayServerAddresses(writer, peer.IP)
-	transport.Info("Punch request id=%s advertised_relay=%s peer_relay=%s requester=%s peer=%s", req.GetId(), relayAddress, peerRelay, writer.GetAddrStr(), peer.IP)
+	route := "punch"
+	if sameIntranet {
+		route = "local"
+	} else if natType == protocol.NatType_SYMMETRIC {
+		route = "relay"
+	}
+	offer := peerRelay
+	if offer == "" {
+		offer = "client default"
+	}
+	transport.Info("Connection request id=%s requester=%s peer=%s route=%s relay=%q", req.Id, writer.GetAddrStr(), peer.IP, route, offer)
 	requester := writer.GetAddrStr()
 	socket := protocol.EncodeAddr(requester)
 	var msg protoreflect.ProtoMessage
@@ -88,17 +89,18 @@ func RendezvousMessagePunchHoleRequest(req *protocol.PunchHoleRequest, writer *t
 	select {
 	case result = <-pending.result:
 	case <-writer.Done():
-		transport.Error("Requester disconnected before punch reply id=%s requester=%s", peer.ID, requester)
+		transport.Debug("Requester disconnected before punch reply id=%s requester=%s", peer.ID, requester)
 		return nil
 	case <-time.After(signalingTimeout):
 		transport.Error("Punch timeout id=%s requester=%s peer_udp=%s", peer.ID, requester, peerWriter.GetAddrStr())
-		return &protocol.PunchHoleResponse{OtherFailure: "Peer did not respond within 30 seconds"}
+		return &protocol.PunchHoleResponse{OtherFailure: "No response to connection request received within 30 seconds"}
 	}
 	replyWriter, reply := result.Writer, result.Message
 	if local, ok := reply.(*protocol.LocalAddr); ok {
 		res.SocketAddr = local.GetLocalAddr()
 		res.RelayServer = relayReplyAddress(local.GetRelayServer(), relayAddress)
 		res.Pk = transport.GetSignPK(local.GetVersion(), peer.ID, peer.PK)
+		logRelayTarget(requester, res.RelayServer, "")
 		res.Union = &protocol.PunchHoleResponse_IsLocal{IsLocal: true}
 		return res
 	}
@@ -106,35 +108,35 @@ func RendezvousMessagePunchHoleRequest(req *protocol.PunchHoleRequest, writer *t
 		res.SocketAddr = protocol.EncodeAddr(replyWriter.GetAddrStr())
 		res.RelayServer = relayReplyAddress(sent.GetRelayServer(), relayAddress)
 		res.Pk = transport.GetSignPK(sent.GetVersion(), peer.ID, peer.PK)
+		logRelayTarget(requester, res.RelayServer, "")
 		res.Union = &protocol.PunchHoleResponse_NatType{NatType: sent.GetNatType()}
 	}
 	if relay, ok := reply.(*protocol.RelayResponse); ok {
-		relay = proto.Clone(relay).(*protocol.RelayResponse)
-		relay.SocketAddr = nil
 		if relay.GetRefuseReason() != "" {
 			transport.Error("Relay refused id=%s: %q", peer.ID, relay.GetRefuseReason())
-			return relay
 		}
-		relay.RelayServer = relayReplyAddress(relay.GetRelayServer(), relayAddress)
-		relay.Union = &protocol.RelayResponse_Pk{Pk: transport.GetSignPK(relay.GetVersion(), peer.ID, peer.PK)}
-		return relay
+		reply := relayForRequester(relay, relayAddress, peer)
+		if reply.GetRefuseReason() == "" {
+			logRelayTarget(requester, reply.RelayServer, reply.Uuid)
+		}
+		return reply
 	}
 	return res
 }
 
-func shouldFetchLocalAddr(alwaysUseRelay, websocket, peerIsLAN, requesterIsLAN bool, requesterIP, peerIP string) bool {
-	return !alwaysUseRelay && !websocket && (peerIsLAN && requesterIsLAN || requesterIP == peerIP)
+// Match hbbs: the address family used for registration does not determine NAT type.
+func punchRoute(nat protocol.NatType, alwaysRelay, websocket, peerLAN, requesterLAN bool, requesterIP, peerIP string) (protocol.NatType, bool) {
+	if alwaysRelay || peerLAN != requesterLAN {
+		nat = protocol.NatType_SYMMETRIC
+	}
+	local := !websocket && (peerLAN && requesterLAN || requesterIP == peerIP)
+	return nat, local
 }
 
 func relayReplyAddress(echoed, selected string) string {
-	if transport.Config.DualStackRelay || echoed == "" {
+	// An empty relay is valid in an acknowledgement of RequestRelay.
+	if echoed != "" && transport.Config.DualStackRelay && len(transport.Config.RelayServers) == 2 {
 		return selected
 	}
 	return echoed
-}
-
-func differentFamilies(a, b string) bool {
-	x, errX := netip.ParseAddr(a)
-	y, errY := netip.ParseAddr(b)
-	return errX == nil && errY == nil && x.Unmap().Is4() != y.Unmap().Is4()
 }

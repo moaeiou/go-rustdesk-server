@@ -17,7 +17,7 @@ func startHTTPCompatibility(ctx context.Context, errors chan<- error) {
 
 func listenOn(ctx context.Context, addr string) error {
 	handler := func(w http.ResponseWriter, r *http.Request) {
-		transport.Info("HTTP %s %s from %s", r.Method, r.URL.Path, r.RemoteAddr)
+		transport.Debug("HTTP %s %s from %s", r.Method, r.URL.Path, r.RemoteAddr)
 		w.Header().Set("Content-Length", "0")
 		w.Header().Del("Content-Type")
 		w.WriteHeader(http.StatusOK)

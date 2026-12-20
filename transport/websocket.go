@@ -177,5 +177,5 @@ func (w *Writer) copyMessages(peer *Writer) {
 		Error("Relay stream failed after %s bytes=%d/%d: %v", time.Since(started).Round(time.Millisecond), first.bytes, second.bytes, first.err)
 		return
 	}
-	Info("RELAY WebSocket stream closed duration=%s bytes=%d/%d", time.Since(started).Round(time.Millisecond), first.bytes, second.bytes)
+	Info("Relay WebSocket stream closed duration=%s bytes=%d/%d", time.Since(started).Round(time.Millisecond), first.bytes, second.bytes)
 }

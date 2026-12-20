@@ -14,12 +14,7 @@ const (
 )
 
 var (
-	PortHTTPAPI = Config.HTTPPort
-	PortNAT     = Config.NATPort
-	PortSignal  = Config.IDPort
-	PortRelay   = Config.RelayPort
-	PortWS      = Config.WebSocketPort
-	PortWebAPI  = Config.WebAPIPort
+	PortHTTPAPI, PortNAT, PortSignal, PortRelay, PortWS, PortWebAPI int
 )
 
 type monitor struct {
