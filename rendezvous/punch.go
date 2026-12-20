@@ -76,7 +76,7 @@ func RendezvousMessagePunchHoleRequest(req *protocol.PunchHoleRequest, writer *t
 		udp = &udpExpectation{id: peer.ID, ip: peer.IP, socket: ph.SocketAddr}
 	}
 	transport.Info("Connection request id=%s requester=%s peer=%s route=%s relay=%q version=%.48q nat=%s force_relay=%t udp=%t", req.Id, requester, peer.IP, route, offer, req.Version, req.NatType, req.ForceRelay, udp != nil)
-	pending, first := msgNotifier.subscribePunch(requester, writer, udp)
+	pending, first := msgNotifier.subscribePunch(requester, writer, peer, udp)
 	if !first && udp != nil {
 		// Reuse the original correlation bytes across retransmissions.
 		if old := pending.udp; old != nil && old.id == udp.id && old.ip == udp.ip {
@@ -99,14 +99,35 @@ func RendezvousMessagePunchHoleRequest(req *protocol.PunchHoleRequest, writer *t
 		return nil
 	}
 	var result notifyResult
-	select {
-	case result = <-pending.result:
-	case <-writer.Done():
-		transport.Debug("Requester disconnected before punch reply id=%s requester=%s", peer.ID, requester)
-		return nil
-	case <-time.After(signalingTimeout):
-		transport.Error("Punch timeout id=%s requester=%s peer_udp=%s", peer.ID, requester, peerWriter.GetAddrStr())
-		return &protocol.PunchHoleResponse{OtherFailure: "No response to connection request received within 30 seconds"}
+	timeout := time.NewTimer(signalingTimeout)
+	defer timeout.Stop()
+wait:
+	for {
+		select {
+		case result = <-pending.result:
+			break wait
+		case refreshed := <-pending.refresh:
+			// A reply or disconnect may have raced with registration.
+			select {
+			case result = <-pending.result:
+				break wait
+			case <-writer.Done():
+				return nil
+			default:
+			}
+			if err := refreshed.SendMsg(protocol.NewRendezvousMessage(msg)); err != nil {
+				transport.Warn("Punch retry after registration failed id=%s: %v", peer.ID, err)
+				continue
+			}
+			peerWriter = refreshed
+			transport.Info("Resent pending connection request after UDP registration id=%s requester=%s", peer.ID, requester)
+		case <-writer.Done():
+			transport.Debug("Requester disconnected before punch reply id=%s requester=%s", peer.ID, requester)
+			return nil
+		case <-timeout.C:
+			transport.Error("Punch timeout id=%s requester=%s peer_udp=%s", peer.ID, requester, peerWriter.GetAddrStr())
+			return &protocol.PunchHoleResponse{OtherFailure: "No response to connection request received within 30 seconds"}
+		}
 	}
 	replyWriter, reply := result.Writer, result.Message
 	if local, ok := reply.(*protocol.LocalAddr); ok {

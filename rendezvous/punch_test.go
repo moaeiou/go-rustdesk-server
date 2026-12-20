@@ -139,7 +139,7 @@ func TestUDPPunchCorrelation(t *testing.T) {
 	const addr = "192.0.2.1:41234"
 	const ip = "192.0.2.2"
 	socket := protocol.EncodeAddr(addr)
-	p, _ := n.subscribePunch(addr, &transport.Writer{}, &udpExpectation{id: "123456", ip: ip, socket: socket})
+	p, _ := n.subscribePunch(addr, &transport.Writer{}, nil, &udpExpectation{id: "123456", ip: ip, socket: socket})
 	sent := &protocol.PunchHoleSent{Id: "123456", SocketAddr: socket}
 	if n.publishUDP(addr, "192.0.2.3", nil, sent) ||
 		n.publishUDP(addr, ip, nil, &protocol.PunchHoleSent{Id: "654321", SocketAddr: socket}) ||
@@ -152,5 +152,46 @@ func TestUDPPunchCorrelation(t *testing.T) {
 	n.subscribe(addr, &transport.Writer{})
 	if n.publishUDP(addr, ip, nil, sent) {
 		t.Fatal("accepted UDP without negotiation")
+	}
+}
+
+func TestPendingPunchRefresh(t *testing.T) {
+	n := notifier{pending: make(map[string]*pendingReply)}
+	peer := &Peer{ID: "123456", IP: "192.0.2.1", UUID: "device", PK: []byte("key")}
+	owner, next := &transport.Writer{}, &transport.Writer{}
+	p, _ := n.subscribePunch("requester", owner, peer, nil)
+	cancelled, _ := n.subscribePunch("cancelled", owner, peer, nil)
+	n.cancel("cancelled", cancelled)
+	answered, _ := n.subscribePunch("answered", owner, peer, nil)
+	n.publish("answered", next, &protocol.LocalAddr{})
+	for _, field := range []string{"id", "ip", "uuid", "key"} {
+		other := *peer
+		switch field {
+		case "id":
+			other.ID = "123457"
+		case "ip":
+			other.IP = "192.0.2.2"
+		case "uuid":
+			other.UUID = "other"
+		case "key":
+			other.PK = []byte("other")
+		}
+		n.registered(&other, next)
+		if len(p.refresh) != 0 {
+			t.Fatalf("accepted changed %s", field)
+		}
+	}
+	n.registered(peer, next)
+	select {
+	case w := <-p.refresh:
+		if w != next {
+			t.Fatal("wrong destination")
+		}
+	default:
+		t.Fatal("no refresh")
+	}
+	n.registered(peer, next)
+	if len(p.refresh)+len(cancelled.refresh)+len(answered.refresh) != 0 {
+		t.Fatal("repeated or stale refresh")
 	}
 }

@@ -82,6 +82,9 @@ func RendezvousMessageRegisterPk(req *protocol.RegisterPk, writer *transport.Wri
 		memoryPeerMap.Delete(lookupID)
 	}
 	publishRegistration(&updated, writer)
+	if peer != nil && !changing {
+		msgNotifier.registered(&updated, writer)
+	}
 	response.Result = protocol.RegisterPkResponse_OK
 	if dirty {
 		if err := savePeers(); err != nil {

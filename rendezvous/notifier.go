@@ -23,9 +23,11 @@ type udpExpectation struct {
 }
 
 type pendingReply struct {
-	udp    *udpExpectation
-	owner  *transport.Writer
-	result chan notifyResult
+	peer    *Peer
+	refresh chan *transport.Writer
+	udp     *udpExpectation
+	owner   *transport.Writer
+	result  chan notifyResult
 }
 type notifier struct {
 	mu      sync.Mutex
@@ -35,16 +37,20 @@ type notifier struct {
 var msgNotifier = notifier{pending: make(map[string]*pendingReply)}
 
 func (n *notifier) subscribe(addr string, owner *transport.Writer) (*pendingReply, bool) {
-	return n.subscribePunch(addr, owner, nil)
+	return n.subscribePunch(addr, owner, nil, nil)
 }
 
-func (n *notifier) subscribePunch(addr string, owner *transport.Writer, udp *udpExpectation) (*pendingReply, bool) {
+func (n *notifier) subscribePunch(addr string, owner *transport.Writer, peer *Peer, udp *udpExpectation) (*pendingReply, bool) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if old := n.pending[addr]; old != nil && old.owner == owner {
 		return old, false
 	}
 	p := &pendingReply{udp: udp, owner: owner, result: make(chan notifyResult, 1)}
+	if peer != nil {
+		p.peer = peer
+		p.refresh = make(chan *transport.Writer, 1)
+	}
 	n.pending[addr] = p
 	return p, true
 }
@@ -81,4 +87,21 @@ func (n *notifier) publishUDP(addr, ip string, writer *transport.Writer, sent *p
 	delete(n.pending, addr)
 	p.result <- notifyResult{Writer: writer, Message: sent}
 	return true
+}
+
+// A successful RegisterPk can restore the peer's UDP route between client retries.
+// Wake only the pending exchanges for the same identity and IP. A different IP
+// needs a new route decision. Ordinary heartbeats never trigger a resend.
+func (n *notifier) registered(peer *Peer, writer *transport.Writer) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	for _, p := range n.pending {
+		old := p.peer
+		if old == nil || old.ID != peer.ID || old.IP != peer.IP || old.UUID != peer.UUID ||
+			len(old.PK) == 0 || !bytes.Equal(old.PK, peer.PK) {
+			continue
+		}
+		p.refresh <- writer
+		p.peer = nil // At most one resend per pending request.
+	}
 }
