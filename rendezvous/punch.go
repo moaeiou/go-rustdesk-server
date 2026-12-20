@@ -1,10 +1,12 @@
 package rendezvous
 
 import (
+	"encoding/binary"
 	"go-rustdesk-server/internal/network"
 	"go-rustdesk-server/protocol"
 	"go-rustdesk-server/transport"
 	"google.golang.org/protobuf/reflect/protoreflect"
+	"net/netip"
 	"time"
 )
 
@@ -51,6 +53,10 @@ func RendezvousMessagePunchHoleRequest(req *protocol.PunchHoleRequest, writer *t
 	requesterIsLAN := network.OnLocalSubnet(requesterIP)
 	natType, sameIntranet := punchRoute(req.GetNatType(), transport.Config.AlwaysUseRelay,
 		writer.IsWebSocket(), peerIsLAN, requesterIsLAN, requesterIP, peer.IP)
+	if req.GetForceRelay() {
+		sameIntranet = false
+		natType = protocol.NatType_SYMMETRIC
+	}
 	relayAddress, peerRelay := transport.RelayServerAddresses(writer, peer.IP)
 	route := "punch"
 	if sameIntranet {
@@ -62,16 +68,23 @@ func RendezvousMessagePunchHoleRequest(req *protocol.PunchHoleRequest, writer *t
 	if offer == "" {
 		offer = "client default"
 	}
-	transport.Info("Connection request id=%s requester=%s peer=%s route=%s relay=%q", req.Id, writer.GetAddrStr(), peer.IP, route, offer)
 	requester := writer.GetAddrStr()
-	socket := protocol.EncodeAddr(requester)
-	var msg protoreflect.ProtoMessage
-	if sameIntranet {
-		msg = &protocol.FetchLocalAddr{SocketAddr: socket, RelayServer: peerRelay}
-	} else {
-		msg = &protocol.PunchHole{SocketAddr: socket, RelayServer: peerRelay, NatType: natType}
+	msg := punchMessage(req, requester, peerRelay, natType, sameIntranet)
+	ph, _ := msg.(*protocol.PunchHole)
+	var udp *udpExpectation
+	if ph.GetUdpPort() != 0 {
+		udp = &udpExpectation{id: peer.ID, ip: peer.IP, socket: ph.SocketAddr}
 	}
-	pending, first := msgNotifier.subscribe(requester, writer)
+	transport.Info("Connection request id=%s requester=%s peer=%s route=%s relay=%q version=%.48q nat=%s force_relay=%t udp=%t", req.Id, requester, peer.IP, route, offer, req.Version, req.NatType, req.ForceRelay, udp != nil)
+	pending, first := msgNotifier.subscribePunch(requester, writer, udp)
+	if !first && udp != nil {
+		// Reuse the original correlation bytes across retransmissions.
+		if old := pending.udp; old != nil && old.id == udp.id && old.ip == udp.ip {
+			ph.SocketAddr = old.socket
+		} else {
+			ph.UdpPort = 0
+		}
+	}
 	if first {
 		defer msgNotifier.cancel(requester, pending)
 	}
@@ -98,6 +111,7 @@ func RendezvousMessagePunchHoleRequest(req *protocol.PunchHoleRequest, writer *t
 	replyWriter, reply := result.Writer, result.Message
 	if local, ok := reply.(*protocol.LocalAddr); ok {
 		res.SocketAddr = local.GetLocalAddr()
+		res.SocketAddrV6 = ipv6Candidate(local.SocketAddrV6)
 		res.RelayServer = relayReplyAddress(local.GetRelayServer(), relayAddress)
 		res.Pk = transport.GetSignPK(local.GetVersion(), peer.ID, peer.PK)
 		logRelayTarget(requester, res.RelayServer, "")
@@ -106,6 +120,8 @@ func RendezvousMessagePunchHoleRequest(req *protocol.PunchHoleRequest, writer *t
 	}
 	if sent, ok := reply.(*protocol.PunchHoleSent); ok {
 		res.SocketAddr = protocol.EncodeAddr(replyWriter.GetAddrStr())
+		res.IsUdp = replyWriter.Type() == transport.UDP
+		res.SocketAddrV6 = ipv6Candidate(sent.SocketAddrV6)
 		res.RelayServer = relayReplyAddress(sent.GetRelayServer(), relayAddress)
 		res.Pk = transport.GetSignPK(sent.GetVersion(), peer.ID, peer.PK)
 		logRelayTarget(requester, res.RelayServer, "")
@@ -139,4 +155,48 @@ func relayReplyAddress(echoed, selected string) string {
 		return selected
 	}
 	return echoed
+}
+
+func punchMessage(req *protocol.PunchHoleRequest, requester, relay string, nat protocol.NatType, local bool) protoreflect.ProtoMessage {
+	socket := protocol.EncodeAddr(requester)
+	v6 := ipv6Candidate(req.SocketAddrV6)
+	if local {
+		return &protocol.FetchLocalAddr{SocketAddr: socket, RelayServer: relay, SocketAddrV6: v6}
+	}
+	// SDP contains interface addresses and requires encrypted signalling.
+	ph := &protocol.PunchHole{SocketAddr: socket, RelayServer: relay, NatType: nat, ForceRelay: req.ForceRelay}
+	if req.ForceRelay || transport.Config.AlwaysUseRelay {
+		return ph
+	}
+	ph.SocketAddrV6 = v6
+	if nat != protocol.NatType_SYMMETRIC && observedUDPPort(requester, req.UdpPort) {
+		ph.UdpPort = req.UdpPort
+	}
+	return ph
+}
+
+// Only advertise a mapping recently observed on this server's UDP socket.
+func observedUDPPort(requester string, port int32) bool {
+	if port <= 0 || port > 65535 {
+		return false
+	}
+	src, err := netip.ParseAddrPort(requester)
+	if err != nil {
+		return false
+	}
+	addr := netip.AddrPortFrom(src.Addr(), uint16(port)).String()
+	w, err := transport.GetWriter(addr, transport.UDP)
+	return err == nil && w.GetAddrStr() == addr
+}
+
+// RustDesk encodes a native IPv6 socket as 16 address bytes and a little-endian port.
+func ipv6Candidate(raw []byte) []byte {
+	if len(raw) != 18 || binary.LittleEndian.Uint16(raw[16:]) == 0 {
+		return nil
+	}
+	ip := netip.AddrFrom16([16]byte(raw[:16]))
+	if ip.Is4In6() || !ip.IsGlobalUnicast() || ip.IsPrivate() {
+		return nil
+	}
+	return raw
 }

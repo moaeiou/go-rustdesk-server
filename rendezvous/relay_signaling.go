@@ -81,6 +81,8 @@ func relayForRequester(reply *protocol.RelayResponse, relayAddress string, peer 
 	// socket_addr only routes the response inside the rendezvous server and
 	// must not be exposed back to the requester as a peer endpoint.
 	response.SocketAddr = nil
+	response.SocketAddrV6 = ipv6Candidate(reply.SocketAddrV6)
+	response.WebrtcSdpAnswer = "" // No encrypted SDP channel is negotiated here.
 	response.RelayServer = relayReplyAddress(response.GetRelayServer(), relayAddress)
 	response.Union = nil
 	if reply.GetId() != "" && reply.GetId() == peer.ID {

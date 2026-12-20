@@ -24,6 +24,13 @@ func handlerMsg(msg []byte, writer *transport.Writer) {
 		return
 	}
 	msgType := reflect.TypeOf(envelope.Union).String()
+	if writer.Type() == transport.UDP && envelope.GetPunchHoleSent() != nil {
+		sent := envelope.GetPunchHoleSent()
+		if !msgNotifier.publishUDP(protocol.DecodeAddr(sent.SocketAddr), writer.GetAddr().GetIP(), writer, sent) {
+			transport.Debug("Ignored unmatched UDP punch reply from %s", writer.GetAddrStr())
+		}
+		return
+	}
 	if writer.Type() == transport.UDP && rejectedOnUDP(msgType) {
 		transport.Warn("ignore %s over UDP from %s", msgType, writer.GetAddrStr())
 		return
@@ -101,7 +108,6 @@ func handlerMsg(msg []byte, writer *transport.Writer) {
 func rejectedOnUDP(messageType string) bool {
 	switch messageType {
 	case protocol.TypeRendezvousMessagePunchHoleRequest,
-		protocol.TypeRendezvousMessagePunchHoleSent,
 		protocol.TypeRendezvousMessageLocalAddr,
 		protocol.TypeRendezvousMessageRequestRelay,
 		protocol.TypeRendezvousMessageRelayResponse,

@@ -1,6 +1,8 @@
 package rendezvous
 
 import (
+	"bytes"
+	"go-rustdesk-server/protocol"
 	"go-rustdesk-server/transport"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"sync"
@@ -15,7 +17,13 @@ type notifyResult struct {
 	Writer  *transport.Writer
 	Message protoreflect.ProtoMessage
 }
+type udpExpectation struct {
+	id, ip string
+	socket []byte
+}
+
 type pendingReply struct {
+	udp    *udpExpectation
 	owner  *transport.Writer
 	result chan notifyResult
 }
@@ -27,12 +35,16 @@ type notifier struct {
 var msgNotifier = notifier{pending: make(map[string]*pendingReply)}
 
 func (n *notifier) subscribe(addr string, owner *transport.Writer) (*pendingReply, bool) {
+	return n.subscribePunch(addr, owner, nil)
+}
+
+func (n *notifier) subscribePunch(addr string, owner *transport.Writer, udp *udpExpectation) (*pendingReply, bool) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if old := n.pending[addr]; old != nil && old.owner == owner {
 		return old, false
 	}
-	p := &pendingReply{owner: owner, result: make(chan notifyResult, 1)}
+	p := &pendingReply{udp: udp, owner: owner, result: make(chan notifyResult, 1)}
 	n.pending[addr] = p
 	return p, true
 }
@@ -55,4 +67,18 @@ func (n *notifier) publish(addr string, writer *transport.Writer, message protor
 		return
 	}
 	p.result <- notifyResult{writer, message}
+}
+
+// A UDP reply may complete only a TCP-originated punch that negotiated UDP.
+// The peer uses a new source port, so match its registered IP, ID and echoed socket.
+func (n *notifier) publishUDP(addr, ip string, writer *transport.Writer, sent *protocol.PunchHoleSent) bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	p := n.pending[addr]
+	if p == nil || p.udp == nil || p.udp.ip != ip || p.udp.id != sent.Id || !bytes.Equal(p.udp.socket, sent.SocketAddr) {
+		return false
+	}
+	delete(n.pending, addr)
+	p.result <- notifyResult{Writer: writer, Message: sent}
+	return true
 }

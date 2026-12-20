@@ -1,6 +1,7 @@
 package rendezvous
 
 import (
+	"bytes"
 	"go-rustdesk-server/protocol"
 	"go-rustdesk-server/transport"
 	"testing"
@@ -106,5 +107,50 @@ func TestOfflinePeerUsesLocalizedFailure(t *testing.T) {
 	// RustDesk displays OtherFailure verbatim before checking the localized code.
 	if got.GetFailure() != protocol.PunchHoleResponse_OFFLINE || got.GetOtherFailure() != "" {
 		t.Fatalf("expected only OFFLINE, got %v", got)
+	}
+}
+
+func TestPunchExtensions(t *testing.T) {
+	const from = "192.0.2.1:44100"
+	v6 := protocol.EncodeAddr("[2001:db8::1]:54321")
+	req := &protocol.PunchHoleRequest{SocketAddrV6: v6, WebrtcSdpOffer: "private offer", UdpPort: 40000}
+	ph := punchMessage(req, from, "", protocol.NatType_ASYMMETRIC, false).(*protocol.PunchHole)
+	if !bytes.Equal(ph.SocketAddrV6, v6) || ph.WebrtcSdpOffer != "" || ph.UdpPort != 0 {
+		t.Fatal("missing v6, plaintext SDP or unobserved UDP mapping")
+	}
+	local := punchMessage(req, from, "", protocol.NatType_ASYMMETRIC, true).(*protocol.FetchLocalAddr)
+	if !bytes.Equal(local.SocketAddrV6, v6) {
+		t.Fatal("lost local IPv6 candidate")
+	}
+	req.ForceRelay = true
+	ph = punchMessage(req, from, "", protocol.NatType_SYMMETRIC, false).(*protocol.PunchHole)
+	if !ph.ForceRelay || ph.UdpPort != 0 || len(ph.SocketAddrV6) > 0 {
+		t.Fatal("forced relay offered direct endpoints")
+	}
+	for _, addr := range []string{"[::1]:443", "[::ffff:192.0.2.1]:443", "[ff02::1]:443", "[2001:db8::1]:0", "192.0.2.1:443"} {
+		if ipv6Candidate(protocol.EncodeAddr(addr)) != nil {
+			t.Errorf("accepted %s", addr)
+		}
+	}
+}
+
+func TestUDPPunchCorrelation(t *testing.T) {
+	n := notifier{pending: make(map[string]*pendingReply)}
+	const addr = "192.0.2.1:41234"
+	const ip = "192.0.2.2"
+	socket := protocol.EncodeAddr(addr)
+	p, _ := n.subscribePunch(addr, &transport.Writer{}, &udpExpectation{id: "123456", ip: ip, socket: socket})
+	sent := &protocol.PunchHoleSent{Id: "123456", SocketAddr: socket}
+	if n.publishUDP(addr, "192.0.2.3", nil, sent) ||
+		n.publishUDP(addr, ip, nil, &protocol.PunchHoleSent{Id: "654321", SocketAddr: socket}) ||
+		n.publishUDP(addr, ip, nil, &protocol.PunchHoleSent{Id: sent.Id}) {
+		t.Fatal("unrelated UDP response consumed pending request")
+	}
+	if !n.publishUDP(addr, ip, nil, sent) || (<-p.result).Message != sent || n.publishUDP(addr, ip, nil, sent) {
+		t.Fatal("expected exactly one matched response")
+	}
+	n.subscribe(addr, &transport.Writer{})
+	if n.publishUDP(addr, ip, nil, sent) {
+		t.Fatal("accepted UDP without negotiation")
 	}
 }

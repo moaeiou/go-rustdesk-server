@@ -48,3 +48,12 @@ func TestDifferentRelayFamily(t *testing.T) {
 		t.Error("missed IPv6 requester")
 	}
 }
+
+func TestRelayCandidateWithoutPlaintextSDP(t *testing.T) {
+	v6 := protocol.EncodeAddr("[2001:db8::2]:54321")
+	reply := &protocol.RelayResponse{SocketAddrV6: v6, WebrtcSdpAnswer: "private answer"}
+	got := relayForRequester(reply, "", &Peer{})
+	if !proto.Equal(got, &protocol.RelayResponse{SocketAddrV6: v6}) {
+		t.Fatal("unexpected relay extensions")
+	}
+}

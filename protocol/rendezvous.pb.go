@@ -332,14 +332,19 @@ func (x *RegisterPeerResponse) GetRequestPk() bool {
 }
 
 type PunchHoleRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	NatType       NatType                `protobuf:"varint,2,opt,name=nat_type,json=natType,proto3,enum=hbb.NatType" json:"nat_type,omitempty"`
-	LicenceKey    string                 `protobuf:"bytes,3,opt,name=licence_key,json=licenceKey,proto3" json:"licence_key,omitempty"`
-	ConnType      ConnType               `protobuf:"varint,4,opt,name=conn_type,json=connType,proto3,enum=hbb.ConnType" json:"conn_type,omitempty"`
-	Token         string                 `protobuf:"bytes,5,opt,name=token,proto3" json:"token,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Id             string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	NatType        NatType                `protobuf:"varint,2,opt,name=nat_type,json=natType,proto3,enum=hbb.NatType" json:"nat_type,omitempty"`
+	LicenceKey     string                 `protobuf:"bytes,3,opt,name=licence_key,json=licenceKey,proto3" json:"licence_key,omitempty"`
+	ConnType       ConnType               `protobuf:"varint,4,opt,name=conn_type,json=connType,proto3,enum=hbb.ConnType" json:"conn_type,omitempty"`
+	Token          string                 `protobuf:"bytes,5,opt,name=token,proto3" json:"token,omitempty"`
+	Version        string                 `protobuf:"bytes,6,opt,name=version,proto3" json:"version,omitempty"`
+	UdpPort        int32                  `protobuf:"varint,7,opt,name=udp_port,json=udpPort,proto3" json:"udp_port,omitempty"`
+	ForceRelay     bool                   `protobuf:"varint,8,opt,name=force_relay,json=forceRelay,proto3" json:"force_relay,omitempty"`
+	SocketAddrV6   []byte                 `protobuf:"bytes,10,opt,name=socket_addr_v6,json=socketAddrV6,proto3" json:"socket_addr_v6,omitempty"`
+	WebrtcSdpOffer string                 `protobuf:"bytes,12,opt,name=webrtc_sdp_offer,json=webrtcSdpOffer,proto3" json:"webrtc_sdp_offer,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *PunchHoleRequest) Reset() {
@@ -407,13 +412,52 @@ func (x *PunchHoleRequest) GetToken() string {
 	return ""
 }
 
+func (x *PunchHoleRequest) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *PunchHoleRequest) GetUdpPort() int32 {
+	if x != nil {
+		return x.UdpPort
+	}
+	return 0
+}
+
+func (x *PunchHoleRequest) GetForceRelay() bool {
+	if x != nil {
+		return x.ForceRelay
+	}
+	return false
+}
+
+func (x *PunchHoleRequest) GetSocketAddrV6() []byte {
+	if x != nil {
+		return x.SocketAddrV6
+	}
+	return nil
+}
+
+func (x *PunchHoleRequest) GetWebrtcSdpOffer() string {
+	if x != nil {
+		return x.WebrtcSdpOffer
+	}
+	return ""
+}
+
 type PunchHole struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	SocketAddr    []byte                 `protobuf:"bytes,1,opt,name=socket_addr,json=socketAddr,proto3" json:"socket_addr,omitempty"`
-	RelayServer   string                 `protobuf:"bytes,2,opt,name=relay_server,json=relayServer,proto3" json:"relay_server,omitempty"`
-	NatType       NatType                `protobuf:"varint,3,opt,name=nat_type,json=natType,proto3,enum=hbb.NatType" json:"nat_type,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	SocketAddr     []byte                 `protobuf:"bytes,1,opt,name=socket_addr,json=socketAddr,proto3" json:"socket_addr,omitempty"`
+	RelayServer    string                 `protobuf:"bytes,2,opt,name=relay_server,json=relayServer,proto3" json:"relay_server,omitempty"`
+	NatType        NatType                `protobuf:"varint,3,opt,name=nat_type,json=natType,proto3,enum=hbb.NatType" json:"nat_type,omitempty"`
+	UdpPort        int32                  `protobuf:"varint,4,opt,name=udp_port,json=udpPort,proto3" json:"udp_port,omitempty"`
+	ForceRelay     bool                   `protobuf:"varint,5,opt,name=force_relay,json=forceRelay,proto3" json:"force_relay,omitempty"`
+	SocketAddrV6   []byte                 `protobuf:"bytes,7,opt,name=socket_addr_v6,json=socketAddrV6,proto3" json:"socket_addr_v6,omitempty"`
+	WebrtcSdpOffer string                 `protobuf:"bytes,10,opt,name=webrtc_sdp_offer,json=webrtcSdpOffer,proto3" json:"webrtc_sdp_offer,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *PunchHole) Reset() {
@@ -465,6 +509,34 @@ func (x *PunchHole) GetNatType() NatType {
 		return x.NatType
 	}
 	return NatType_UNKNOWN_NAT
+}
+
+func (x *PunchHole) GetUdpPort() int32 {
+	if x != nil {
+		return x.UdpPort
+	}
+	return 0
+}
+
+func (x *PunchHole) GetForceRelay() bool {
+	if x != nil {
+		return x.ForceRelay
+	}
+	return false
+}
+
+func (x *PunchHole) GetSocketAddrV6() []byte {
+	if x != nil {
+		return x.SocketAddrV6
+	}
+	return nil
+}
+
+func (x *PunchHole) GetWebrtcSdpOffer() string {
+	if x != nil {
+		return x.WebrtcSdpOffer
+	}
+	return ""
 }
 
 type TestNatRequest struct {
@@ -565,14 +637,16 @@ func (x *TestNatResponse) GetCu() *ConfigUpdate {
 }
 
 type PunchHoleSent struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	SocketAddr    []byte                 `protobuf:"bytes,1,opt,name=socket_addr,json=socketAddr,proto3" json:"socket_addr,omitempty"`
-	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
-	RelayServer   string                 `protobuf:"bytes,3,opt,name=relay_server,json=relayServer,proto3" json:"relay_server,omitempty"`
-	NatType       NatType                `protobuf:"varint,4,opt,name=nat_type,json=natType,proto3,enum=hbb.NatType" json:"nat_type,omitempty"`
-	Version       string                 `protobuf:"bytes,5,opt,name=version,proto3" json:"version,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	SocketAddr      []byte                 `protobuf:"bytes,1,opt,name=socket_addr,json=socketAddr,proto3" json:"socket_addr,omitempty"`
+	Id              string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
+	RelayServer     string                 `protobuf:"bytes,3,opt,name=relay_server,json=relayServer,proto3" json:"relay_server,omitempty"`
+	NatType         NatType                `protobuf:"varint,4,opt,name=nat_type,json=natType,proto3,enum=hbb.NatType" json:"nat_type,omitempty"`
+	Version         string                 `protobuf:"bytes,5,opt,name=version,proto3" json:"version,omitempty"`
+	SocketAddrV6    []byte                 `protobuf:"bytes,7,opt,name=socket_addr_v6,json=socketAddrV6,proto3" json:"socket_addr_v6,omitempty"`
+	WebrtcSdpAnswer string                 `protobuf:"bytes,8,opt,name=webrtc_sdp_answer,json=webrtcSdpAnswer,proto3" json:"webrtc_sdp_answer,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *PunchHoleSent) Reset() {
@@ -636,6 +710,20 @@ func (x *PunchHoleSent) GetNatType() NatType {
 func (x *PunchHoleSent) GetVersion() string {
 	if x != nil {
 		return x.Version
+	}
+	return ""
+}
+
+func (x *PunchHoleSent) GetSocketAddrV6() []byte {
+	if x != nil {
+		return x.SocketAddrV6
+	}
+	return nil
+}
+
+func (x *PunchHoleSent) GetWebrtcSdpAnswer() string {
+	if x != nil {
+		return x.WebrtcSdpAnswer
 	}
 	return ""
 }
@@ -762,10 +850,13 @@ type PunchHoleResponse struct {
 	//
 	//	*PunchHoleResponse_NatType
 	//	*PunchHoleResponse_IsLocal
-	Union         isPunchHoleResponse_Union `protobuf_oneof:"union"`
-	OtherFailure  string                    `protobuf:"bytes,7,opt,name=other_failure,json=otherFailure,proto3" json:"other_failure,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Union           isPunchHoleResponse_Union `protobuf_oneof:"union"`
+	OtherFailure    string                    `protobuf:"bytes,7,opt,name=other_failure,json=otherFailure,proto3" json:"other_failure,omitempty"`
+	IsUdp           bool                      `protobuf:"varint,9,opt,name=is_udp,json=isUdp,proto3" json:"is_udp,omitempty"`
+	SocketAddrV6    []byte                    `protobuf:"bytes,11,opt,name=socket_addr_v6,json=socketAddrV6,proto3" json:"socket_addr_v6,omitempty"`
+	WebrtcSdpAnswer string                    `protobuf:"bytes,12,opt,name=webrtc_sdp_answer,json=webrtcSdpAnswer,proto3" json:"webrtc_sdp_answer,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *PunchHoleResponse) Reset() {
@@ -854,6 +945,27 @@ func (x *PunchHoleResponse) GetIsLocal() bool {
 func (x *PunchHoleResponse) GetOtherFailure() string {
 	if x != nil {
 		return x.OtherFailure
+	}
+	return ""
+}
+
+func (x *PunchHoleResponse) GetIsUdp() bool {
+	if x != nil {
+		return x.IsUdp
+	}
+	return false
+}
+
+func (x *PunchHoleResponse) GetSocketAddrV6() []byte {
+	if x != nil {
+		return x.SocketAddrV6
+	}
+	return nil
+}
+
+func (x *PunchHoleResponse) GetWebrtcSdpAnswer() string {
+	if x != nil {
+		return x.WebrtcSdpAnswer
 	}
 	return ""
 }
@@ -1035,11 +1147,13 @@ type RelayResponse struct {
 	//
 	//	*RelayResponse_Id
 	//	*RelayResponse_Pk
-	Union         isRelayResponse_Union `protobuf_oneof:"union"`
-	RefuseReason  string                `protobuf:"bytes,6,opt,name=refuse_reason,json=refuseReason,proto3" json:"refuse_reason,omitempty"`
-	Version       string                `protobuf:"bytes,7,opt,name=version,proto3" json:"version,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Union           isRelayResponse_Union `protobuf_oneof:"union"`
+	RefuseReason    string                `protobuf:"bytes,6,opt,name=refuse_reason,json=refuseReason,proto3" json:"refuse_reason,omitempty"`
+	Version         string                `protobuf:"bytes,7,opt,name=version,proto3" json:"version,omitempty"`
+	SocketAddrV6    []byte                `protobuf:"bytes,10,opt,name=socket_addr_v6,json=socketAddrV6,proto3" json:"socket_addr_v6,omitempty"`
+	WebrtcSdpAnswer string                `protobuf:"bytes,12,opt,name=webrtc_sdp_answer,json=webrtcSdpAnswer,proto3" json:"webrtc_sdp_answer,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *RelayResponse) Reset() {
@@ -1132,6 +1246,20 @@ func (x *RelayResponse) GetVersion() string {
 	return ""
 }
 
+func (x *RelayResponse) GetSocketAddrV6() []byte {
+	if x != nil {
+		return x.SocketAddrV6
+	}
+	return nil
+}
+
+func (x *RelayResponse) GetWebrtcSdpAnswer() string {
+	if x != nil {
+		return x.WebrtcSdpAnswer
+	}
+	return ""
+}
+
 type isRelayResponse_Union interface {
 	isRelayResponse_Union()
 }
@@ -1202,6 +1330,7 @@ type FetchLocalAddr struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	SocketAddr    []byte                 `protobuf:"bytes,1,opt,name=socket_addr,json=socketAddr,proto3" json:"socket_addr,omitempty"`
 	RelayServer   string                 `protobuf:"bytes,2,opt,name=relay_server,json=relayServer,proto3" json:"relay_server,omitempty"`
+	SocketAddrV6  []byte                 `protobuf:"bytes,3,opt,name=socket_addr_v6,json=socketAddrV6,proto3" json:"socket_addr_v6,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1250,6 +1379,13 @@ func (x *FetchLocalAddr) GetRelayServer() string {
 	return ""
 }
 
+func (x *FetchLocalAddr) GetSocketAddrV6() []byte {
+	if x != nil {
+		return x.SocketAddrV6
+	}
+	return nil
+}
+
 type LocalAddr struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	SocketAddr    []byte                 `protobuf:"bytes,1,opt,name=socket_addr,json=socketAddr,proto3" json:"socket_addr,omitempty"`
@@ -1257,6 +1393,7 @@ type LocalAddr struct {
 	RelayServer   string                 `protobuf:"bytes,3,opt,name=relay_server,json=relayServer,proto3" json:"relay_server,omitempty"`
 	Id            string                 `protobuf:"bytes,4,opt,name=id,proto3" json:"id,omitempty"`
 	Version       string                 `protobuf:"bytes,5,opt,name=version,proto3" json:"version,omitempty"`
+	SocketAddrV6  []byte                 `protobuf:"bytes,6,opt,name=socket_addr_v6,json=socketAddrV6,proto3" json:"socket_addr_v6,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1324,6 +1461,13 @@ func (x *LocalAddr) GetVersion() string {
 		return x.Version
 	}
 	return ""
+}
+
+func (x *LocalAddr) GetSocketAddrV6() []byte {
+	if x != nil {
+		return x.SocketAddrV6
+	}
+	return nil
 }
 
 type PeerDiscovery struct {
@@ -1878,31 +2022,46 @@ const file_rendezvous_proto_rawDesc = "" +
 	"\x06serial\x18\x02 \x01(\x05R\x06serial\"5\n" +
 	"\x14RegisterPeerResponse\x12\x1d\n" +
 	"\n" +
-	"request_pk\x18\x02 \x01(\bR\trequestPk\"\xae\x01\n" +
+	"request_pk\x18\x02 \x01(\bR\trequestPk\"\xd4\x02\n" +
 	"\x10PunchHoleRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12'\n" +
 	"\bnat_type\x18\x02 \x01(\x0e2\f.hbb.NatTypeR\anatType\x12\x1f\n" +
 	"\vlicence_key\x18\x03 \x01(\tR\n" +
 	"licenceKey\x12*\n" +
 	"\tconn_type\x18\x04 \x01(\x0e2\r.hbb.ConnTypeR\bconnType\x12\x14\n" +
-	"\x05token\x18\x05 \x01(\tR\x05token\"x\n" +
+	"\x05token\x18\x05 \x01(\tR\x05token\x12\x18\n" +
+	"\aversion\x18\x06 \x01(\tR\aversion\x12\x19\n" +
+	"\budp_port\x18\a \x01(\x05R\audpPort\x12\x1f\n" +
+	"\vforce_relay\x18\b \x01(\bR\n" +
+	"forceRelay\x12$\n" +
+	"\x0esocket_addr_v6\x18\n" +
+	" \x01(\fR\fsocketAddrV6\x12(\n" +
+	"\x10webrtc_sdp_offer\x18\f \x01(\tR\x0ewebrtcSdpOffer\"\x84\x02\n" +
 	"\tPunchHole\x12\x1f\n" +
 	"\vsocket_addr\x18\x01 \x01(\fR\n" +
 	"socketAddr\x12!\n" +
 	"\frelay_server\x18\x02 \x01(\tR\vrelayServer\x12'\n" +
-	"\bnat_type\x18\x03 \x01(\x0e2\f.hbb.NatTypeR\anatType\"(\n" +
+	"\bnat_type\x18\x03 \x01(\x0e2\f.hbb.NatTypeR\anatType\x12\x19\n" +
+	"\budp_port\x18\x04 \x01(\x05R\audpPort\x12\x1f\n" +
+	"\vforce_relay\x18\x05 \x01(\bR\n" +
+	"forceRelay\x12$\n" +
+	"\x0esocket_addr_v6\x18\a \x01(\fR\fsocketAddrV6\x12(\n" +
+	"\x10webrtc_sdp_offer\x18\n" +
+	" \x01(\tR\x0ewebrtcSdpOffer\"(\n" +
 	"\x0eTestNatRequest\x12\x16\n" +
 	"\x06serial\x18\x01 \x01(\x05R\x06serial\"H\n" +
 	"\x0fTestNatResponse\x12\x12\n" +
 	"\x04port\x18\x01 \x01(\x05R\x04port\x12!\n" +
-	"\x02cu\x18\x02 \x01(\v2\x11.hbb.ConfigUpdateR\x02cu\"\xa6\x01\n" +
+	"\x02cu\x18\x02 \x01(\v2\x11.hbb.ConfigUpdateR\x02cu\"\xf8\x01\n" +
 	"\rPunchHoleSent\x12\x1f\n" +
 	"\vsocket_addr\x18\x01 \x01(\fR\n" +
 	"socketAddr\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12!\n" +
 	"\frelay_server\x18\x03 \x01(\tR\vrelayServer\x12'\n" +
 	"\bnat_type\x18\x04 \x01(\x0e2\f.hbb.NatTypeR\anatType\x12\x18\n" +
-	"\aversion\x18\x05 \x01(\tR\aversion\"W\n" +
+	"\aversion\x18\x05 \x01(\tR\aversion\x12$\n" +
+	"\x0esocket_addr_v6\x18\a \x01(\fR\fsocketAddrV6\x12*\n" +
+	"\x11webrtc_sdp_answer\x18\b \x01(\tR\x0fwebrtcSdpAnswer\"W\n" +
 	"\n" +
 	"RegisterPk\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
@@ -1918,7 +2077,7 @@ const file_rendezvous_proto_rawDesc = "" +
 	"\fTOO_FREQUENT\x10\x04\x12\x15\n" +
 	"\x11INVALID_ID_FORMAT\x10\x05\x12\x0f\n" +
 	"\vNOT_SUPPORT\x10\x06\x12\x10\n" +
-	"\fSERVER_ERROR\x10\a\"\xec\x02\n" +
+	"\fSERVER_ERROR\x10\a\"\xd5\x03\n" +
 	"\x11PunchHoleResponse\x12\x1f\n" +
 	"\vsocket_addr\x18\x01 \x01(\fR\n" +
 	"socketAddr\x12\x0e\n" +
@@ -1927,7 +2086,10 @@ const file_rendezvous_proto_rawDesc = "" +
 	"\frelay_server\x18\x04 \x01(\tR\vrelayServer\x12)\n" +
 	"\bnat_type\x18\x05 \x01(\x0e2\f.hbb.NatTypeH\x00R\anatType\x12\x1b\n" +
 	"\bis_local\x18\x06 \x01(\bH\x00R\aisLocal\x12#\n" +
-	"\rother_failure\x18\a \x01(\tR\fotherFailure\"S\n" +
+	"\rother_failure\x18\a \x01(\tR\fotherFailure\x12\x15\n" +
+	"\x06is_udp\x18\t \x01(\bR\x05isUdp\x12$\n" +
+	"\x0esocket_addr_v6\x18\v \x01(\fR\fsocketAddrV6\x12*\n" +
+	"\x11webrtc_sdp_answer\x18\f \x01(\tR\x0fwebrtcSdpAnswer\"S\n" +
 	"\aFailure\x12\x10\n" +
 	"\fID_NOT_EXIST\x10\x00\x12\v\n" +
 	"\aOFFLINE\x10\x02\x12\x14\n" +
@@ -1947,7 +2109,7 @@ const file_rendezvous_proto_rawDesc = "" +
 	"\vlicence_key\x18\x06 \x01(\tR\n" +
 	"licenceKey\x12*\n" +
 	"\tconn_type\x18\a \x01(\x0e2\r.hbb.ConnTypeR\bconnType\x12\x14\n" +
-	"\x05token\x18\b \x01(\tR\x05token\"\xd3\x01\n" +
+	"\x05token\x18\b \x01(\tR\x05token\"\xa5\x02\n" +
 	"\rRelayResponse\x12\x1f\n" +
 	"\vsocket_addr\x18\x01 \x01(\fR\n" +
 	"socketAddr\x12\x12\n" +
@@ -1956,14 +2118,18 @@ const file_rendezvous_proto_rawDesc = "" +
 	"\x02id\x18\x04 \x01(\tH\x00R\x02id\x12\x10\n" +
 	"\x02pk\x18\x05 \x01(\fH\x00R\x02pk\x12#\n" +
 	"\rrefuse_reason\x18\x06 \x01(\tR\frefuseReason\x12\x18\n" +
-	"\aversion\x18\a \x01(\tR\aversionB\a\n" +
+	"\aversion\x18\a \x01(\tR\aversion\x12$\n" +
+	"\x0esocket_addr_v6\x18\n" +
+	" \x01(\fR\fsocketAddrV6\x12*\n" +
+	"\x11webrtc_sdp_answer\x18\f \x01(\tR\x0fwebrtcSdpAnswerB\a\n" +
 	"\x05union\"\"\n" +
 	"\x0eSoftwareUpdate\x12\x10\n" +
-	"\x03url\x18\x01 \x01(\tR\x03url\"T\n" +
+	"\x03url\x18\x01 \x01(\tR\x03url\"z\n" +
 	"\x0eFetchLocalAddr\x12\x1f\n" +
 	"\vsocket_addr\x18\x01 \x01(\fR\n" +
 	"socketAddr\x12!\n" +
-	"\frelay_server\x18\x02 \x01(\tR\vrelayServer\"\x98\x01\n" +
+	"\frelay_server\x18\x02 \x01(\tR\vrelayServer\x12$\n" +
+	"\x0esocket_addr_v6\x18\x03 \x01(\fR\fsocketAddrV6\"\xbe\x01\n" +
 	"\tLocalAddr\x12\x1f\n" +
 	"\vsocket_addr\x18\x01 \x01(\fR\n" +
 	"socketAddr\x12\x1d\n" +
@@ -1971,7 +2137,8 @@ const file_rendezvous_proto_rawDesc = "" +
 	"local_addr\x18\x02 \x01(\fR\tlocalAddr\x12!\n" +
 	"\frelay_server\x18\x03 \x01(\tR\vrelayServer\x12\x0e\n" +
 	"\x02id\x18\x04 \x01(\tR\x02id\x12\x18\n" +
-	"\aversion\x18\x05 \x01(\tR\aversion\"\xab\x01\n" +
+	"\aversion\x18\x05 \x01(\tR\aversion\x12$\n" +
+	"\x0esocket_addr_v6\x18\x06 \x01(\fR\fsocketAddrV6\"\xab\x01\n" +
 	"\rPeerDiscovery\x12\x10\n" +
 	"\x03cmd\x18\x01 \x01(\tR\x03cmd\x12\x10\n" +
 	"\x03mac\x18\x02 \x01(\tR\x03mac\x12\x0e\n" +
