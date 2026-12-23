@@ -25,12 +25,8 @@ jobs:
             dickname: "linux-glibc-amd64"
           - tag: "CGO_ENABLED=0"
             dickname: "linux-amd64"
-          - tag: "CGO_ENABLED=0 GOARCH=arm64 GOARM64=v9.2"
-            dickname: "linux-arm64v9.2"
           - tag: "CGO_ENABLED=0 GOARCH=arm64"
             dickname: "linux-arm64"
-          - tag: "CGO_ENABLED=1 GOOS=windows GOARCH=amd64 GOAMD64=v4 CC=x86_64-w64-mingw32-gcc"
-            dickname: "windows-amd64v4-cgo.exe"
 
     steps:
       - name: Checkout
@@ -48,13 +44,6 @@ jobs:
         run: |
           VERSION=$(grep 'const Version' command/version.go | cut -d'"' -f2)
           echo "version=$VERSION" >> $GITHUB_OUTPUT
-
-      - name: Install dependencies
-        if: matrix.dickname == 'windows-amd64v4-cgo.exe'
-        shell: bash
-        run: |
-          sudo apt-get update
-          sudo apt-get install gcc-mingw-w64-x86-64
 
       - name: Build!
         shell: bash

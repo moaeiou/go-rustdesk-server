@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"go-rustdesk-server/protocol"
 	"go-rustdesk-server/transport"
+	"net/netip"
 	"testing"
 )
 
@@ -23,11 +24,14 @@ func TestPunchRoute(t *testing.T) {
 		{"LAN peer", v4, v6, false, false, true, false, direct, relay, false},
 		{"LAN requester", v4, v6, false, false, false, true, direct, relay, false},
 		{"both LAN", v4, v6, false, false, true, true, direct, direct, true},
-		{"same address", v4, v4, true, false, false, false, direct, relay, true},
+		{"same address", v4, v4, false, false, false, false, direct, direct, true},
+		{"forced same address", v4, v4, true, false, false, false, direct, relay, true},
+		{"same IPv6 subnet", v6, "2001:db8::2", false, false, false, false, direct, direct, true},
+		{"other IPv6 subnet", v6, "2001:db8:0:1::2", false, false, false, false, direct, direct, false},
 		{"websocket", v4, v4, false, true, false, false, direct, direct, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			nat, local := punchRoute(tc.input, tc.force, tc.ws, tc.peerLAN, tc.requesterLAN, tc.from, tc.to)
+			nat, local := punchRoute(tc.input, tc.force, tc.ws, tc.peerLAN, tc.requesterLAN, tc.from, tc.to, 0)
 			if nat != tc.want || local != tc.local {
 				t.Fatalf("got NAT %v local %v, want %v %v", nat, local, tc.want, tc.local)
 			}
@@ -119,8 +123,12 @@ func TestPunchExtensions(t *testing.T) {
 		t.Fatal("missing v6, plaintext SDP or unobserved UDP mapping")
 	}
 	local := punchMessage(req, from, "", protocol.NatType_ASYMMETRIC, true).(*protocol.FetchLocalAddr)
-	if !bytes.Equal(local.SocketAddrV6, v6) {
-		t.Fatal("lost local IPv6 candidate")
+	if len(local.SocketAddrV6) != 0 || protocol.DecodeAddr(local.SocketAddr) != from {
+		t.Fatal("expected hbbs local address request without IPv6 punch")
+	}
+	fallback := localFallback(local)
+	if !fallback.ForceRelay || fallback.NatType != protocol.NatType_SYMMETRIC || !bytes.Equal(fallback.SocketAddr, local.SocketAddr) || fallback.RelayServer != local.RelayServer {
+		t.Fatal("fallback must request relay for the same pending connection")
 	}
 	req.ForceRelay = true
 	ph = punchMessage(req, from, "", protocol.NatType_SYMMETRIC, false).(*protocol.PunchHole)
@@ -193,5 +201,34 @@ func TestPendingPunchRefresh(t *testing.T) {
 	n.registered(peer, next)
 	if len(p.refresh)+len(cancelled.refresh)+len(answered.refresh) != 0 {
 		t.Fatal("repeated or stale refresh")
+	}
+}
+
+func TestDualStackNeighbors(t *testing.T) {
+	old := transport.Config.LANGroups
+	defer func() { transport.Config.LANGroups = old }()
+	transport.Config.LANGroups = [][]netip.Prefix{
+		{netip.MustParsePrefix("192.0.2.1/32"), netip.MustParsePrefix("2001:db8::/64")},
+		{netip.MustParsePrefix("192.0.2.2/32"), netip.MustParsePrefix("2001:db8:1::/64")},
+	}
+	for _, port := range []int32{0, 43210} {
+		_, local := punchRoute(protocol.NatType_ASYMMETRIC, false, false, false, false, "2001:db8::42", "192.0.2.1", port)
+		if local != (port == 0) {
+			t.Fatalf("mixed family port=%d local=%t", port, local)
+		}
+	}
+	for _, tc := range []struct {
+		a, b string
+		want bool
+	}{
+		{"192.0.2.1", "2001:db8::42", true},
+		{"::ffff:192.0.2.1", "2001:db8::42", true},
+		{"192.0.2.2", "2001:db8::42", false},
+		{"192.0.2.1", "2001:db8:1::42", false},
+		{"192.0.2.1", "invalid", false},
+	} {
+		if lanNeighbors(tc.a, tc.b) != tc.want || lanNeighbors(tc.b, tc.a) != tc.want {
+			t.Errorf("wrong grouping %s %s", tc.a, tc.b)
+		}
 	}
 }

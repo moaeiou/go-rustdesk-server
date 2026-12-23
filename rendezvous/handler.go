@@ -130,7 +130,6 @@ func rejectedOnUDP(messageType string) bool {
 	switch messageType {
 	case protocol.TypeRendezvousMessagePunchHoleRequest,
 		protocol.TypeRendezvousMessageLocalAddr,
-		protocol.TypeRendezvousMessagePunchHoleSent,
 		protocol.TypeRendezvousMessageRequestRelay,
 		protocol.TypeRendezvousMessageRelayResponse,
 		protocol.TypeRendezvousMessageOnlineRequest:

@@ -107,7 +107,14 @@ func RendezvousMessageRelayResponse(writer *transport.Writer, req *protocol.Rela
 
 func RendezvousMessagePunchHoleSent(req *protocol.PunchHoleSent, writer *transport.Writer) {
 	transport.Debug("Punch reply id=%s relay=%q nat=%v", req.Id, req.GetRelayServer(), req.GetNatType())
-	msgNotifier.publish(protocol.DecodeAddr(req.GetSocketAddr()), writer, req)
+	requester := protocol.DecodeAddr(req.GetSocketAddr())
+	if writer.Type() == transport.UDP {
+		if msgNotifier.publishUDP(requester, writer.GetAddr().GetIP(), writer, req) {
+			transport.Info("Matched UDP punch reply id=%s requester=%s", req.Id, requester)
+		}
+		return
+	}
+	msgNotifier.publish(requester, writer, req)
 }
 
 // A different address family is diagnostic context, not proof of a failed connection.

@@ -184,7 +184,10 @@ func (w *Writer) copyMessages(peer *Writer) {
 			if err == nil {
 				activity.touch()
 				err = budget.wait(len(data))
-				if err == nil {
+				if err == nil && raw {
+					// TCP peers already supply their own session framing.
+					_, err = writeAll(dst.tConn, data)
+				} else if err == nil {
 					_, err = dst.Write(data)
 				}
 				total += int64(len(data))
@@ -206,7 +209,7 @@ func (w *Writer) copyMessages(peer *Writer) {
 		Error("Relay stream failed after %s bytes=%d/%d: %v", time.Since(started).Round(time.Millisecond), first.bytes, second.bytes, first.err)
 		return
 	}
-	Info("Relay WebSocket stream closed duration=%s bytes=%d/%d", time.Since(started).Round(time.Millisecond), first.bytes, second.bytes)
+	Info("Relay stream closed raw_tcp=%t duration=%s bytes=%d/%d", raw, time.Since(started).Round(time.Millisecond), first.bytes, second.bytes)
 }
 
 type relayActivity struct {

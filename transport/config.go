@@ -20,6 +20,7 @@ const (
 )
 
 type RuntimeConfig struct {
+	LANGroups          [][]netip.Prefix
 	Bind               string
 	HTTPPort           int
 	NATPort            int
@@ -100,20 +101,21 @@ type logConfig struct {
 }
 
 type extraConfig struct {
-	AlwaysUseRelay     bool     `toml:"always_use_relay"`
-	UDPReceiveBuffer   int      `toml:"udp_receive_buffer"`
-	SingleBandwidth    int64    `toml:"single_bandwidth"`
-	TotalBandwidth     int64    `toml:"total_bandwidth"`
-	Blocklist          []string `toml:"blocklist"`
-	Blacklist          []string `toml:"blacklist"`
-	LimitSpeed         int64    `toml:"limit_speed"`
-	DowngradeThreshold float64  `toml:"downgrade_threshold"`
-	DowngradeAfter     int64    `toml:"downgrade_start_check"`
-	MaxConnections     int64    `toml:"max_connections"`
-	MaxFrameSize       uint     `toml:"max_frame_size"`
-	EnforceKey         bool     `toml:"enforce_key"`
-	EnforceRelayKey    bool     `toml:"enforce_relay_key"`
-	RelayBufferSize    int      `toml:"relay_buffer_size"`
+	LANGroups          [][]netip.Prefix `toml:"lan_groups"`
+	AlwaysUseRelay     bool             `toml:"always_use_relay"`
+	UDPReceiveBuffer   int              `toml:"udp_receive_buffer"`
+	SingleBandwidth    int64            `toml:"single_bandwidth"`
+	TotalBandwidth     int64            `toml:"total_bandwidth"`
+	Blocklist          []string         `toml:"blocklist"`
+	Blacklist          []string         `toml:"blacklist"`
+	LimitSpeed         int64            `toml:"limit_speed"`
+	DowngradeThreshold float64          `toml:"downgrade_threshold"`
+	DowngradeAfter     int64            `toml:"downgrade_start_check"`
+	MaxConnections     int64            `toml:"max_connections"`
+	MaxFrameSize       uint             `toml:"max_frame_size"`
+	EnforceKey         bool             `toml:"enforce_key"`
+	EnforceRelayKey    bool             `toml:"enforce_relay_key"`
+	RelayBufferSize    int              `toml:"relay_buffer_size"`
 }
 
 var Config RuntimeConfig
@@ -169,8 +171,19 @@ func loadConfig(defaults []byte, path string, required bool) (RuntimeConfig, err
 	} else if required || !os.IsNotExist(err) {
 		return RuntimeConfig{}, fmt.Errorf("read config: %w", err)
 	}
+	for _, group := range file.Extra.LANGroups {
+		if len(group) == 0 {
+			return RuntimeConfig{}, fmt.Errorf("empty lan_groups entry")
+		}
+		for _, prefix := range group {
+			if !prefix.IsValid() || prefix.Bits() == 0 || prefix != prefix.Masked() {
+				return RuntimeConfig{}, fmt.Errorf("invalid LAN network %s", prefix)
+			}
+		}
+	}
 	config := RuntimeConfig{
-		Bind: file.Base.Listen, DualStackRelay: file.Base.DualStackRelay,
+		LANGroups: file.Extra.LANGroups,
+		Bind:      file.Base.Listen, DualStackRelay: file.Base.DualStackRelay,
 		RelayServers: []string(file.Base.RelayServers), RendezvousServers: file.Base.RendezvousServers, ConfigSerial: file.Base.ConfigSerial,
 		AlwaysUseRelay: file.Extra.AlwaysUseRelay, UDPReceiveBuffer: file.Extra.UDPReceiveBuffer,
 		SingleBandwidth: file.Extra.SingleBandwidth, TotalBandwidth: file.Extra.TotalBandwidth, Blocklist: file.Extra.Blocklist,

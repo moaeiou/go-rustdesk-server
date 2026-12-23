@@ -64,3 +64,22 @@ func TestEmbeddedConfig(t *testing.T) {
 		t.Fatal("unknown option accepted")
 	}
 }
+
+func TestLANGroups(t *testing.T) {
+	old := transport.Config
+	defer func() { transport.Config = old }()
+	path := filepath.Join(t.TempDir(), "lan.toml")
+	for _, cidr := range []string{"2001:db8::/64", "bad", "::/0", "2001:db8::1/64"} {
+		if err := os.WriteFile(path, []byte("[extra]\nlan_groups = [['192.0.2.1/32','"+cidr+"']]\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		err := transport.LoadConfig(defaultConfig, path)
+		if cidr == "2001:db8::/64" {
+			if err != nil || len(transport.Config.LANGroups) != 1 || len(transport.Config.LANGroups[0]) != 2 {
+				t.Fatalf("loading group: %v", err)
+			}
+		} else if err == nil {
+			t.Errorf("accepted %q", cidr)
+		}
+	}
+}

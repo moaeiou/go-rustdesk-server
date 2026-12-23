@@ -5,8 +5,11 @@ import (
 	"testing"
 )
 
-func TestPunchHoleSentRejectedOnUDP(t *testing.T) {
-	if !rejectedOnUDP(protocol.TypeRendezvousMessagePunchHoleSent) {
-		t.Fatal("UDP PunchHoleSent was accepted")
+func TestUDPPunchDispatch(t *testing.T) {
+	if rejectedOnUDP(protocol.TypeRendezvousMessagePunchHoleSent) {
+		t.Fatal("UDP punch replies must reach the pending request check")
+	}
+	if !rejectedOnUDP(protocol.TypeRendezvousMessagePunchHoleRequest) {
+		t.Fatal("UDP must not initiate a punch")
 	}
 }
