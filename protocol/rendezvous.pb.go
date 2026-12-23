@@ -1658,6 +1658,118 @@ func (x *OnlineResponse) GetStates() []byte {
 	return nil
 }
 
+type KeyExchange struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Keys          [][]byte               `protobuf:"bytes,1,rep,name=keys,proto3" json:"keys,omitempty"`
+	Version       uint32                 `protobuf:"varint,2,opt,name=version,proto3" json:"version,omitempty"`
+	SignedParams  []byte                 `protobuf:"bytes,3,opt,name=signed_params,json=signedParams,proto3" json:"signed_params,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *KeyExchange) Reset() {
+	*x = KeyExchange{}
+	mi := &file_rendezvous_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *KeyExchange) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*KeyExchange) ProtoMessage() {}
+
+func (x *KeyExchange) ProtoReflect() protoreflect.Message {
+	mi := &file_rendezvous_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use KeyExchange.ProtoReflect.Descriptor instead.
+func (*KeyExchange) Descriptor() ([]byte, []int) {
+	return file_rendezvous_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *KeyExchange) GetKeys() [][]byte {
+	if x != nil {
+		return x.Keys
+	}
+	return nil
+}
+
+func (x *KeyExchange) GetVersion() uint32 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *KeyExchange) GetSignedParams() []byte {
+	if x != nil {
+		return x.SignedParams
+	}
+	return nil
+}
+
+type KxParams struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Pk            []byte                 `protobuf:"bytes,1,opt,name=pk,proto3" json:"pk,omitempty"`
+	Version       uint32                 `protobuf:"varint,2,opt,name=version,proto3" json:"version,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *KxParams) Reset() {
+	*x = KxParams{}
+	mi := &file_rendezvous_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *KxParams) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*KxParams) ProtoMessage() {}
+
+func (x *KxParams) ProtoReflect() protoreflect.Message {
+	mi := &file_rendezvous_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use KxParams.ProtoReflect.Descriptor instead.
+func (*KxParams) Descriptor() ([]byte, []int) {
+	return file_rendezvous_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *KxParams) GetPk() []byte {
+	if x != nil {
+		return x.Pk
+	}
+	return nil
+}
+
+func (x *KxParams) GetVersion() uint32 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
 type RendezvousMessage struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Union:
@@ -1681,6 +1793,7 @@ type RendezvousMessage struct {
 	//	*RendezvousMessage_PeerDiscovery
 	//	*RendezvousMessage_OnlineRequest
 	//	*RendezvousMessage_OnlineResponse
+	//	*RendezvousMessage_KeyExchange
 	Union         isRendezvousMessage_Union `protobuf_oneof:"union"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1688,7 +1801,7 @@ type RendezvousMessage struct {
 
 func (x *RendezvousMessage) Reset() {
 	*x = RendezvousMessage{}
-	mi := &file_rendezvous_proto_msgTypes[19]
+	mi := &file_rendezvous_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1700,7 +1813,7 @@ func (x *RendezvousMessage) String() string {
 func (*RendezvousMessage) ProtoMessage() {}
 
 func (x *RendezvousMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_rendezvous_proto_msgTypes[19]
+	mi := &file_rendezvous_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1713,7 +1826,7 @@ func (x *RendezvousMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RendezvousMessage.ProtoReflect.Descriptor instead.
 func (*RendezvousMessage) Descriptor() ([]byte, []int) {
-	return file_rendezvous_proto_rawDescGZIP(), []int{19}
+	return file_rendezvous_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *RendezvousMessage) GetUnion() isRendezvousMessage_Union {
@@ -1894,6 +2007,15 @@ func (x *RendezvousMessage) GetOnlineResponse() *OnlineResponse {
 	return nil
 }
 
+func (x *RendezvousMessage) GetKeyExchange() *KeyExchange {
+	if x != nil {
+		if x, ok := x.Union.(*RendezvousMessage_KeyExchange); ok {
+			return x.KeyExchange
+		}
+	}
+	return nil
+}
+
 type isRendezvousMessage_Union interface {
 	isRendezvousMessage_Union()
 }
@@ -1974,6 +2096,10 @@ type RendezvousMessage_OnlineResponse struct {
 	OnlineResponse *OnlineResponse `protobuf:"bytes,24,opt,name=online_response,json=onlineResponse,proto3,oneof"`
 }
 
+type RendezvousMessage_KeyExchange struct {
+	KeyExchange *KeyExchange `protobuf:"bytes,25,opt,name=key_exchange,json=keyExchange,proto3,oneof"`
+}
+
 func (*RendezvousMessage_RegisterPeer) isRendezvousMessage_Union() {}
 
 func (*RendezvousMessage_RegisterPeerResponse) isRendezvousMessage_Union() {}
@@ -2011,6 +2137,8 @@ func (*RendezvousMessage_PeerDiscovery) isRendezvousMessage_Union() {}
 func (*RendezvousMessage_OnlineRequest) isRendezvousMessage_Union() {}
 
 func (*RendezvousMessage_OnlineResponse) isRendezvousMessage_Union() {}
+
+func (*RendezvousMessage_KeyExchange) isRendezvousMessage_Union() {}
 
 var File_rendezvous_proto protoreflect.FileDescriptor
 
@@ -2151,7 +2279,15 @@ const file_rendezvous_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05peers\x18\x02 \x03(\tR\x05peers\"(\n" +
 	"\x0eOnlineResponse\x12\x16\n" +
-	"\x06states\x18\x01 \x01(\fR\x06states\"\xd2\t\n" +
+	"\x06states\x18\x01 \x01(\fR\x06states\"`\n" +
+	"\vKeyExchange\x12\x12\n" +
+	"\x04keys\x18\x01 \x03(\fR\x04keys\x12\x18\n" +
+	"\aversion\x18\x02 \x01(\rR\aversion\x12#\n" +
+	"\rsigned_params\x18\x03 \x01(\fR\fsignedParams\"4\n" +
+	"\bKxParams\x12\x0e\n" +
+	"\x02pk\x18\x01 \x01(\fR\x02pk\x12\x18\n" +
+	"\aversion\x18\x02 \x01(\rR\aversion\"\x89\n" +
+	"\n" +
 	"\x11RendezvousMessage\x128\n" +
 	"\rregister_peer\x18\x06 \x01(\v2\x11.hbb.RegisterPeerH\x00R\fregisterPeer\x12Q\n" +
 	"\x16register_peer_response\x18\a \x01(\v2\x19.hbb.RegisterPeerResponseH\x00R\x14registerPeerResponse\x12E\n" +
@@ -2175,7 +2311,8 @@ const file_rendezvous_proto_rawDesc = "" +
 	"\x11test_nat_response\x18\x15 \x01(\v2\x14.hbb.TestNatResponseH\x00R\x0ftestNatResponse\x12;\n" +
 	"\x0epeer_discovery\x18\x16 \x01(\v2\x12.hbb.PeerDiscoveryH\x00R\rpeerDiscovery\x12;\n" +
 	"\x0eonline_request\x18\x17 \x01(\v2\x12.hbb.OnlineRequestH\x00R\ronlineRequest\x12>\n" +
-	"\x0fonline_response\x18\x18 \x01(\v2\x13.hbb.OnlineResponseH\x00R\x0eonlineResponseB\a\n" +
+	"\x0fonline_response\x18\x18 \x01(\v2\x13.hbb.OnlineResponseH\x00R\x0eonlineResponse\x125\n" +
+	"\fkey_exchange\x18\x19 \x01(\v2\x10.hbb.KeyExchangeH\x00R\vkeyExchangeB\a\n" +
 	"\x05union*J\n" +
 	"\bConnType\x12\x10\n" +
 	"\fDEFAULT_CONN\x10\x00\x12\x11\n" +
@@ -2201,7 +2338,7 @@ func file_rendezvous_proto_rawDescGZIP() []byte {
 }
 
 var file_rendezvous_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_rendezvous_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
+var file_rendezvous_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
 var file_rendezvous_proto_goTypes = []any{
 	(ConnType)(0),                  // 0: hbb.ConnType
 	(NatType)(0),                   // 1: hbb.NatType
@@ -2226,7 +2363,9 @@ var file_rendezvous_proto_goTypes = []any{
 	(*PeerDiscovery)(nil),          // 20: hbb.PeerDiscovery
 	(*OnlineRequest)(nil),          // 21: hbb.OnlineRequest
 	(*OnlineResponse)(nil),         // 22: hbb.OnlineResponse
-	(*RendezvousMessage)(nil),      // 23: hbb.RendezvousMessage
+	(*KeyExchange)(nil),            // 23: hbb.KeyExchange
+	(*KxParams)(nil),               // 24: hbb.KxParams
+	(*RendezvousMessage)(nil),      // 25: hbb.RendezvousMessage
 }
 var file_rendezvous_proto_depIdxs = []int32{
 	1,  // 0: hbb.PunchHoleRequest.nat_type:type_name -> hbb.NatType
@@ -2257,11 +2396,12 @@ var file_rendezvous_proto_depIdxs = []int32{
 	20, // 25: hbb.RendezvousMessage.peer_discovery:type_name -> hbb.PeerDiscovery
 	21, // 26: hbb.RendezvousMessage.online_request:type_name -> hbb.OnlineRequest
 	22, // 27: hbb.RendezvousMessage.online_response:type_name -> hbb.OnlineResponse
-	28, // [28:28] is the sub-list for method output_type
-	28, // [28:28] is the sub-list for method input_type
-	28, // [28:28] is the sub-list for extension type_name
-	28, // [28:28] is the sub-list for extension extendee
-	0,  // [0:28] is the sub-list for field type_name
+	23, // 28: hbb.RendezvousMessage.key_exchange:type_name -> hbb.KeyExchange
+	29, // [29:29] is the sub-list for method output_type
+	29, // [29:29] is the sub-list for method input_type
+	29, // [29:29] is the sub-list for extension type_name
+	29, // [29:29] is the sub-list for extension extendee
+	0,  // [0:29] is the sub-list for field type_name
 }
 
 func init() { file_rendezvous_proto_init() }
@@ -2277,7 +2417,7 @@ func file_rendezvous_proto_init() {
 		(*RelayResponse_Id)(nil),
 		(*RelayResponse_Pk)(nil),
 	}
-	file_rendezvous_proto_msgTypes[19].OneofWrappers = []any{
+	file_rendezvous_proto_msgTypes[21].OneofWrappers = []any{
 		(*RendezvousMessage_RegisterPeer)(nil),
 		(*RendezvousMessage_RegisterPeerResponse)(nil),
 		(*RendezvousMessage_PunchHoleRequest)(nil),
@@ -2297,6 +2437,7 @@ func file_rendezvous_proto_init() {
 		(*RendezvousMessage_PeerDiscovery)(nil),
 		(*RendezvousMessage_OnlineRequest)(nil),
 		(*RendezvousMessage_OnlineResponse)(nil),
+		(*RendezvousMessage_KeyExchange)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -2304,7 +2445,7 @@ func file_rendezvous_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_rendezvous_proto_rawDesc), len(file_rendezvous_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   20,
+			NumMessages:   22,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -16,4 +16,5 @@ var (
 	TypeRendezvousMessagePunchHoleSent    = reflect.TypeOf(&RendezvousMessage_PunchHoleSent{}).String()
 	TypeRendezvousMessageConfigureUpdate  = reflect.TypeOf(&RendezvousMessage_ConfigureUpdate{}).String()
 	TypeRendezvousMessageOnlineRequest    = reflect.TypeOf(&RendezvousMessage_OnlineRequest{}).String()
+	TypeRendezvousMessageKeyExchange      = reflect.TypeOf(&RendezvousMessage_KeyExchange{}).String()
 )

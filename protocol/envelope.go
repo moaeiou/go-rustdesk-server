@@ -24,6 +24,8 @@ func NewRendezvousMessage(msg protoreflect.ProtoMessage) *RendezvousMessage {
 		return &RendezvousMessage{Union: &RendezvousMessage_ConfigureUpdate{ConfigureUpdate: m}}
 	case *OnlineResponse:
 		return &RendezvousMessage{Union: &RendezvousMessage_OnlineResponse{OnlineResponse: m}}
+	case *KeyExchange:
+		return &RendezvousMessage{Union: &RendezvousMessage_KeyExchange{KeyExchange: m}}
 	case *PunchHoleSent:
 		return &RendezvousMessage{Union: &RendezvousMessage_PunchHoleSent{PunchHoleSent: m}}
 	case *PunchHole:

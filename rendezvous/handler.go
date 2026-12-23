@@ -107,6 +107,13 @@ func handlerMsg(msg []byte, writer *transport.Writer) {
 		if req := envelope.GetConfigureUpdate(); req != nil {
 			RendezvousMessageConfigureUpdate(req)
 		}
+	case protocol.TypeRendezvousMessageKeyExchange:
+		if req := envelope.GetKeyExchange(); req != nil {
+			if err := writer.CompleteKeyExchange(req); err != nil {
+				transport.Error("key exchange failed from %s: %v", writer.GetAddrStr(), err)
+				writer.Close()
+			}
+		}
 	case protocol.TypeRendezvousMessageOnlineRequest:
 		if req := envelope.GetOnlineRequest(); req != nil {
 			response = protocol.NewRendezvousMessage(RendezvousMessageOnlineRequest(req))

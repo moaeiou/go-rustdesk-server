@@ -7,6 +7,7 @@ require (
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4
 	github.com/pelletier/go-toml/v2 v2.4.3
 	go.uber.org/zap v1.28.0
+	golang.org/x/crypto v0.61.0
 	google.golang.org/protobuf v1.36.12
 	lukechampine.com/uint128 v1.3.0
 )

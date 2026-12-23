@@ -63,6 +63,12 @@ func (m *monitor) acceptTCP(conn net.Conn) {
 			writer.Close()
 		}
 	}()
+	if m.listenPort == PortSignal && !m.relay {
+		if err := writer.StartKeyExchange(); err != nil {
+			Error("key exchange start failed for %s: %v", conn.RemoteAddr(), err)
+			return
+		}
+	}
 	buf := buffer.NewPool().Get()
 	defer buf.Free()
 	var frameLength uint
@@ -155,6 +161,11 @@ func (m *monitor) processTCPFrame(frame []byte, writer *Writer) {
 	payload, err := protocol.Decode(frame)
 	if err != nil {
 		Error("Decode %s: %v", conn.RemoteAddr(), err)
+		return
+	}
+	payload, err = writer.decryptPayload(payload)
+	if err != nil {
+		Error("Decrypt %s: %v", conn.RemoteAddr(), err)
 		return
 	}
 	m.call(payload, writer)

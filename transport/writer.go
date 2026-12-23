@@ -9,19 +9,21 @@ import (
 )
 
 type Writer struct {
-	mu             sync.Mutex
-	closeOnce      sync.Once
-	done           chan struct{}
-	key, _type     string
-	tConn          net.Conn
-	wsConn         *websocket.Conn
-	uConn          *net.UDPConn
-	addr           *net.UDPAddr
-	reportedAddr   string
-	listenPort     int
-	pending        []byte
-	loop, detached bool
-	onClose        func()
+	mu               sync.Mutex
+	closeOnce        sync.Once
+	done             chan struct{}
+	key, _type       string
+	tConn            net.Conn
+	wsConn           *websocket.Conn
+	uConn            *net.UDPConn
+	addr             *net.UDPAddr
+	reportedAddr     string
+	listenPort       int
+	pending          []byte
+	keyExchange      *keyExchangeState
+	negotiatedCipher *negotiatedCipher
+	loop, detached   bool
+	onClose          func()
 }
 
 func (w *Writer) Type() string { return w._type }
@@ -37,8 +39,16 @@ func (w *Writer) SetReportedAddr(addr string) {
 }
 
 func (w *Writer) Write(payload []byte) (int, error) {
+	originalLength := len(payload)
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if w._type == tcp && w.wsConn == nil {
+		var err error
+		payload, err = w.encryptPayloadLocked(payload)
+		if err != nil {
+			return 0, err
+		}
+	}
 	if w._type == udp {
 		if w.uConn == nil {
 			return 0, errors.New("UDP connection is nil")
@@ -64,7 +74,7 @@ func (w *Writer) Write(payload []byte) (int, error) {
 		if err != nil {
 			return n, err
 		}
-		return len(payload), nil
+		return originalLength, nil
 	}
 	return 0, errors.New("unknown writer type")
 }
