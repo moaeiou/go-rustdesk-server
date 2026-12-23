@@ -2,13 +2,7 @@ package rendezvous
 
 import "time"
 
-type startupRegistration struct {
-	ready    chan struct{}
-	deadline time.Time
-}
-
 type Peer struct {
-	startup     *startupRegistration
 	Uid         string     `json:"_id"`
 	ID          string     `json:"id"`
 	IP          string     `json:"ip"`

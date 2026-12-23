@@ -20,8 +20,6 @@ type rateLimiter struct {
 	lastCleanup time.Time
 }
 
-var requestLimiter = rateLimiter{clients: make(map[string]rateEntry)}
-
 func (l *rateLimiter) Allow(client string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()

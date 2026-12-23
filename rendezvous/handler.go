@@ -19,21 +19,31 @@ func handlerMsg(msg []byte, writer *transport.Writer) {
 		transport.Debug("empty Union from %s", writer.GetAddrStr())
 		return
 	}
-	if !requestLimiter.Allow(writer.GetAddr().GetIP()) {
-		transport.Error("rate limit exceeded by %s", writer.GetAddr().GetIP())
-		return
-	}
 	msgType := reflect.TypeOf(envelope.Union).String()
-	if writer.Type() == transport.UDP && envelope.GetPunchHoleSent() != nil {
-		sent := envelope.GetPunchHoleSent()
-		if !msgNotifier.publishUDP(protocol.DecodeAddr(sent.SocketAddr), writer.GetAddr().GetIP(), writer, sent) {
-			transport.Debug("Ignored unmatched UDP punch reply from %s", writer.GetAddrStr())
-		}
-		return
-	}
 	if writer.Type() == transport.UDP && rejectedOnUDP(msgType) {
 		transport.Warn("ignore %s over UDP from %s", msgType, writer.GetAddrStr())
 		return
+	}
+	if writer.ListenPort() == transport.PortNAT {
+		if msgType != protocol.TypeRendezvousMessageTestNatRequest &&
+			msgType != protocol.TypeRendezvousMessageOnlineRequest {
+			return
+		}
+	} else if msgType == protocol.TypeRendezvousMessageOnlineRequest {
+		return
+	}
+	if writer.Type() != transport.UDP {
+		switch msgType {
+		case protocol.TypeRendezvousMessageRegisterPk:
+			_ = writer.SendMsg(protocol.NewRendezvousMessage(&protocol.RegisterPkResponse{
+				Result: protocol.RegisterPkResponse_NOT_SUPPORT,
+			}))
+			return
+		case protocol.TypeRendezvousMessageRegisterPeer,
+			protocol.TypeRendezvousMessageSoftwareUpdate,
+			protocol.TypeRendezvousMessageConfigureUpdate:
+			return
+		}
 	}
 	transport.Debug("Received %s via %s from %s (%d bytes)", strings.TrimPrefix(msgType, "*protocol.RendezvousMessage_"), writer.Type(), writer.GetAddrStr(), len(msg))
 	var response proto.Message
@@ -50,7 +60,9 @@ func handlerMsg(msg []byte, writer *transport.Writer) {
 		return
 	case protocol.TypeRendezvousMessageRegisterPk:
 		if req := envelope.GetRegisterPk(); req != nil {
-			response = protocol.NewRendezvousMessage(RendezvousMessageRegisterPk(req, writer))
+			if result := RendezvousMessageRegisterPk(req, writer); result != nil {
+				response = protocol.NewRendezvousMessage(result)
+			}
 		}
 	case protocol.TypeRendezvousMessageRegisterPeer:
 		if req := envelope.GetRegisterPeer(); req != nil {
@@ -61,7 +73,9 @@ func handlerMsg(msg []byte, writer *transport.Writer) {
 		}
 	case protocol.TypeRendezvousMessageSoftwareUpdate:
 		if req := envelope.GetSoftwareUpdate(); req != nil {
-			response = protocol.NewRendezvousMessage(RendezvousMessageSoftwareUpdate(req))
+			if result := RendezvousMessageSoftwareUpdate(req); result != nil {
+				response = protocol.NewRendezvousMessage(result)
+			}
 		}
 	case protocol.TypeRendezvousMessageTestNatRequest:
 		if req := envelope.GetTestNatRequest(); req != nil {
@@ -109,6 +123,7 @@ func rejectedOnUDP(messageType string) bool {
 	switch messageType {
 	case protocol.TypeRendezvousMessagePunchHoleRequest,
 		protocol.TypeRendezvousMessageLocalAddr,
+		protocol.TypeRendezvousMessagePunchHoleSent,
 		protocol.TypeRendezvousMessageRequestRelay,
 		protocol.TypeRendezvousMessageRelayResponse,
 		protocol.TypeRendezvousMessageOnlineRequest:

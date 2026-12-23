@@ -4,15 +4,18 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"fmt"
+	"errors"
 	"io"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
 	"go-rustdesk-server/protocol"
 )
+
+const relayHandshakeMaxFrameSize = 128 << 10
 
 // WebSocket messages contain protobuf/session payloads without the TCP length
 // header. Never stream arbitrary TCP chunks into WebSocket messages.
@@ -47,7 +50,17 @@ func (m *monitor) startWebSocket(ctx context.Context) error {
 		}
 		conn := ws.UnderlyingConn()
 		m.connections.Store(conn, struct{}{})
-		writer := &Writer{_type: tcp, tConn: conn, wsConn: ws, onClose: func() {
+		reportedAddr := req.RemoteAddr
+		value := req.Header.Get("X-Real-IP")
+		if value == "" {
+			value = req.Header.Get("X-Forwarded-For")
+		}
+		if ip := net.ParseIP(value); ip != nil {
+			if _, port, err := net.SplitHostPort(req.RemoteAddr); err == nil {
+				reportedAddr = net.JoinHostPort(ip.String(), port)
+			}
+		}
+		writer := &Writer{_type: tcp, tConn: conn, wsConn: ws, listenPort: m.listenPort, reportedAddr: reportedAddr, onClose: func() {
 			activeTCPConnections.Add(-1)
 			m.connections.Delete(conn)
 		}}
@@ -61,7 +74,11 @@ func (m *monitor) startWebSocket(ctx context.Context) error {
 			writer.Close()
 			return
 		}
-		ws.SetReadLimit(int64(Config.MaxFrameSize))
+		maxFrameSize := Config.MaxFrameSize
+		if m.relay {
+			maxFrameSize = relayHandshakeMaxFrameSize
+		}
+		ws.SetReadLimit(int64(maxFrameSize))
 		if m.relay {
 			_ = ws.SetReadDeadline(time.Now().Add(frameReadTimeout))
 		}
@@ -122,9 +139,6 @@ func readSessionFrame(reader *bufio.Reader) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if size > Config.MaxFrameSize {
-		return nil, fmt.Errorf("relay frame exceeds max_frame_size")
-	}
 	payload := make([]byte, size)
 	_, err = io.ReadFull(reader, payload)
 	return payload, err
@@ -134,26 +148,41 @@ func (w *Writer) copyMessages(peer *Writer) {
 	started := time.Now()
 	budget := newRelayBudget(w, peer)
 	done := make(chan copyResult, 2)
+	raw := !w.IsWebSocket() && !peer.IsWebSocket()
+	activity := &relayActivity{last: time.Now()}
 	copyDirection := func(dst, src *Writer) {
 		reader := bufio.NewReader(io.MultiReader(bytes.NewReader(src.takePending()), src.tConn))
 		var total int64
+		lastBlocklistCheck := time.Now()
 		for {
 			var data []byte
 			var err error
-			if src.IsWebSocket() {
-				var kind int
-				kind, data, err = src.wsConn.ReadMessage()
-				if err == nil && kind != websocket.BinaryMessage {
-					continue
+			setRelayReadDeadline(src, time.Now().Add(time.Second))
+			data, err = relayRead(src, reader, raw)
+			if timeout, ok := err.(net.Error); ok && timeout.Timeout() {
+				if BlockedRelayAddress(src.GetAddrStr()) || BlockedRelayAddress(dst.GetAddrStr()) {
+					done <- copyResult{bytes: total, err: errors.New("relay address blocked")}
+					return
 				}
-			} else {
-				data, err = readSessionFrame(reader)
+				if activity.stale(30 * time.Second) {
+					done <- copyResult{bytes: total, err: errors.New("relay idle timeout")}
+					return
+				}
+				continue
+			}
+			if time.Since(lastBlocklistCheck) >= time.Second {
+				if BlockedRelayAddress(src.GetAddrStr()) || BlockedRelayAddress(dst.GetAddrStr()) {
+					done <- copyResult{bytes: total, err: errors.New("relay address blocked")}
+					return
+				}
+				lastBlocklistCheck = time.Now()
 			}
 			// Like hbbr, consume empty framed keepalives locally.
 			if err == nil && len(data) == 0 {
 				continue
 			}
 			if err == nil {
+				activity.touch()
 				err = budget.wait(len(data))
 				if err == nil {
 					_, err = dst.Write(data)
@@ -178,4 +207,48 @@ func (w *Writer) copyMessages(peer *Writer) {
 		return
 	}
 	Info("Relay WebSocket stream closed duration=%s bytes=%d/%d", time.Since(started).Round(time.Millisecond), first.bytes, second.bytes)
+}
+
+type relayActivity struct {
+	mu   sync.Mutex
+	last time.Time
+}
+
+func (a *relayActivity) touch() {
+	a.mu.Lock()
+	a.last = time.Now()
+	a.mu.Unlock()
+}
+
+func (a *relayActivity) stale(timeout time.Duration) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return time.Since(a.last) > timeout
+}
+
+func setRelayReadDeadline(writer *Writer, deadline time.Time) {
+	if writer.IsWebSocket() {
+		_ = writer.wsConn.SetReadDeadline(deadline)
+	} else if writer.tConn != nil {
+		_ = writer.tConn.SetReadDeadline(deadline)
+	}
+}
+
+func relayRead(src *Writer, reader *bufio.Reader, raw bool) ([]byte, error) {
+	if src.IsWebSocket() {
+		kind, data, err := src.wsConn.ReadMessage()
+		if err == nil && kind != websocket.BinaryMessage {
+			return nil, nil
+		}
+		return data, err
+	}
+	if raw {
+		buffer := make([]byte, 32*1024)
+		n, err := reader.Read(buffer)
+		if n > 0 {
+			return buffer[:n], nil
+		}
+		return nil, err
+	}
+	return readSessionFrame(reader)
 }

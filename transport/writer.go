@@ -17,12 +17,24 @@ type Writer struct {
 	wsConn         *websocket.Conn
 	uConn          *net.UDPConn
 	addr           *net.UDPAddr
+	reportedAddr   string
+	listenPort     int
 	pending        []byte
 	loop, detached bool
 	onClose        func()
 }
 
 func (w *Writer) Type() string { return w._type }
+
+func (w *Writer) ListenPort() int { return w.listenPort }
+
+func (w *Writer) SetListenPort(port int) { w.listenPort = port }
+
+func (w *Writer) SetReportedAddr(addr string) {
+	w.mu.Lock()
+	w.reportedAddr = addr
+	w.mu.Unlock()
+}
 
 func (w *Writer) Write(payload []byte) (int, error) {
 	w.mu.Lock()

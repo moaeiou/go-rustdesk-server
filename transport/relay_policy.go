@@ -83,23 +83,17 @@ func (b *bandwidthBudget) wait(size int, mbps int64, stop <-chan struct{}) error
 }
 
 type relayBudget struct {
-	single      bandwidthBudget
-	stop        chan struct{}
-	mu          sync.Mutex
-	started     time.Time
-	bytes       int64
-	downgraded  bool
-	blacklisted bool
+	single     bandwidthBudget
+	stop       chan struct{}
+	mu         sync.Mutex
+	started    time.Time
+	bytes      int64
+	downgraded bool
+	peers      []*Writer
 }
 
 func newRelayBudget(peers ...*Writer) *relayBudget {
-	b := &relayBudget{stop: make(chan struct{}), started: time.Now()}
-	for _, peer := range peers {
-		if addressListed(peer.GetAddrStr(), Config.Blacklist) {
-			b.blacklisted = true
-		}
-	}
-	return b
+	return &relayBudget{stop: make(chan struct{}), started: time.Now(), peers: peers}
 }
 func (b *relayBudget) speed(now time.Time, size int) int64 {
 	b.mu.Lock()
@@ -109,7 +103,14 @@ func (b *relayBudget) speed(now time.Time, size int) int64 {
 	if Config.SingleBandwidth > 0 && Config.DowngradeAfter > 0 && elapsed >= float64(Config.DowngradeAfter) && float64(b.bytes)*8/elapsed > float64(Config.SingleBandwidth)*1000000*Config.DowngradeThreshold {
 		b.downgraded = true
 	}
-	if b.blacklisted || b.downgraded {
+	blacklisted := false
+	for _, peer := range b.peers {
+		if addressListed(peer.GetAddrStr(), Config.Blacklist) {
+			blacklisted = true
+			break
+		}
+	}
+	if blacklisted || b.downgraded {
 		return Config.LimitSpeed
 	}
 	return Config.SingleBandwidth

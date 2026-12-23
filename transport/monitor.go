@@ -3,6 +3,7 @@ package transport
 import (
 	"context"
 	"net"
+	"strconv"
 	"sync"
 )
 
@@ -24,11 +25,18 @@ type monitor struct {
 	conn        *net.UDPConn
 	call        func([]byte, *Writer)
 	relay       bool
+	listenPort  int
 	connections sync.Map
 }
 
 func NewMonitor(relay bool, network, addr string, call func([]byte, *Writer)) *monitor {
-	return &monitor{network: network, addr: addr, call: call, relay: relay}
+	port := 0
+	if _, portString, err := net.SplitHostPort(addr); err == nil {
+		if parsed, err := strconv.Atoi(portString); err == nil {
+			port = parsed
+		}
+	}
+	return &monitor{network: network, addr: addr, call: call, relay: relay, listenPort: port}
 }
 
 func (m *monitor) Run(ctx context.Context) error {

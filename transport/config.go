@@ -14,6 +14,11 @@ import (
 
 const configFileName = "config.toml"
 
+const (
+	defaultSingleBandwidth = int64(128)
+	defaultTotalBandwidth  = int64(1024)
+)
+
 type RuntimeConfig struct {
 	Bind               string
 	HTTPPort           int
@@ -180,6 +185,12 @@ func loadConfig(defaults []byte, path string, required bool) (RuntimeConfig, err
 	}
 	config.DataDirectory = resolveConfigPath(configDirectory, config.DataDirectory)
 	config.LogPath = resolveConfigPath(configDirectory, config.LogPath)
+	if config.SingleBandwidth == 0 {
+		config.SingleBandwidth = defaultSingleBandwidth
+	}
+	if config.TotalBandwidth == 0 {
+		config.TotalBandwidth = defaultTotalBandwidth
+	}
 	return config, nil
 }
 

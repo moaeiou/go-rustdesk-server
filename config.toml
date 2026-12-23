@@ -46,9 +46,9 @@ enforce_key = true
 # 中继密钥校验默认关闭，需要时可单独开启。
 enforce_relay_key = false
 
-# 中继带宽按上下行合计，单位为 Mbps（兆比特/秒）。以下两项设为 0 表示不限速。
-single_bandwidth = 0     # 单个中继会话的带宽上限
-total_bandwidth = 0      # 所有中继会话共享的带宽上限
+# 中继带宽按上下行合计，单位为 Mbps（兆比特/秒）。原版默认分别为 128 和 1024。
+single_bandwidth = 128   # 单个中继会话的带宽上限
+total_bandwidth = 1024   # 所有中继会话共享的带宽上限
 
 # 列表支持单个 IP 或 CIDR 网段，例如 ["192.0.2.1", "198.51.100.0/24"]。
 blocklist = []           # 拒绝使用中继
@@ -65,4 +65,4 @@ udp_receive_buffer = 0       # UDP 接收缓冲区
 relay_buffer_size = 0        # 使用系统 TCP 缓冲区默认值，正数指定每个方向的字节数
 
 max_connections = 4096      # TCP 和 WebSocket 共享的并发连接上限
-max_frame_size = 16777216   # 单帧大小上限，单位为字节（16 MiB）
+max_frame_size = 65536      # 单帧大小上限，单位为字节（原版默认 64 KiB）

@@ -15,6 +15,9 @@ func (a *Addr) GetPort() uint32      { return a.port }
 func (a *Addr) Parsing(value string) { ip, port := GetHostPort(value); a.ip, a.port = ip, uint32(port) }
 
 func (w *Writer) GetAddrStr() string {
+	if w.reportedAddr != "" {
+		return w.reportedAddr
+	}
 	if w._type == udp {
 		return w.addr.String()
 	}

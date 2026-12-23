@@ -6,7 +6,7 @@ import (
 )
 
 func RendezvousMessageSoftwareUpdate(_ *protocol.SoftwareUpdate) *protocol.SoftwareUpdate {
-	return &protocol.SoftwareUpdate{}
+	return nil
 }
 
 func RendezvousMessageTestNatRequest(req *protocol.TestNatRequest, writer *transport.Writer) *protocol.TestNatResponse {

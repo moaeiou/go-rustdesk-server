@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	frameReadTimeout = 15 * time.Second
+	frameReadTimeout = 30 * time.Second
 )
 
 var activeTCPConnections atomic.Int64
@@ -53,7 +53,7 @@ func (m *monitor) startTCP(ctx context.Context) error {
 }
 
 func (m *monitor) acceptTCP(conn net.Conn) {
-	writer := &Writer{_type: tcp, tConn: conn, loop: true, onClose: func() {
+	writer := &Writer{_type: tcp, tConn: conn, listenPort: m.listenPort, loop: true, onClose: func() {
 		activeTCPConnections.Add(-1)
 		m.connections.Delete(conn)
 	}}
@@ -67,6 +67,9 @@ func (m *monitor) acceptTCP(conn net.Conn) {
 	defer buf.Free()
 	var frameLength uint
 	temp := make([]byte, 4096)
+	if tcpConn, ok := conn.(*net.TCPConn); ok {
+		_ = tcpConn.SetNoDelay(true)
+	}
 	_ = conn.SetReadDeadline(time.Now().Add(frameReadTimeout))
 	for writer.loop {
 		n, err := conn.Read(temp)
@@ -82,14 +85,18 @@ func (m *monitor) acceptTCP(conn net.Conn) {
 		_, _ = buf.Write(temp[:n])
 		_ = conn.SetReadDeadline(time.Now().Add(frameReadTimeout))
 		for buf.Len() > 0 {
+			maxFrameSize := Config.MaxFrameSize
+			if m.relay {
+				maxFrameSize = relayHandshakeMaxFrameSize
+			}
 			if frameLength == 0 {
 				headerLength := int((buf.Bytes()[0] & 3) + 1)
 				if buf.Len() < headerLength {
 					break
 				}
 				_, frameLength, err = protocol.DecodeHead(buf.Bytes())
-				if err != nil || frameLength < uint(headerLength) || frameLength > Config.MaxFrameSize {
-					Error("Invalid TCP frame from %s length=%d limit=%d", conn.RemoteAddr(), frameLength, Config.MaxFrameSize)
+				if err != nil || frameLength < uint(headerLength) || frameLength > maxFrameSize {
+					Error("Invalid TCP frame from %s length=%d limit=%d", conn.RemoteAddr(), frameLength, maxFrameSize)
 					return
 				}
 			}

@@ -29,18 +29,6 @@ func RendezvousMessagePunchHoleRequest(req *protocol.PunchHoleRequest, writer *t
 		return res
 	}
 	peer := value.(*Peer)
-	if startup := peer.startup; startup != nil && time.Now().Before(startup.deadline) {
-		transport.Info("Waiting for first UDP registration after restart id=%s", peer.ID)
-		select {
-		case <-writer.Done():
-			return nil
-		case <-startup.ready:
-		case <-time.After(time.Until(startup.deadline)):
-		}
-		if current, ok := memoryPeerMap.Load(req.Id); ok {
-			peer = current.(*Peer)
-		}
-	}
 	peerWriter, err := transport.GetWriter(peer.ID, transport.UDP)
 	if err != nil {
 		transport.Error("Punch failed id=%s requester=%s: peer offline", peer.ID, writer.GetAddrStr())

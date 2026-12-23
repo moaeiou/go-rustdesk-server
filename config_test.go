@@ -30,6 +30,9 @@ func TestEmbeddedConfig(t *testing.T) {
 	if defaults.IDPort != 21116 || defaults.RelayPort != 21117 || !defaults.EnforceKey || defaults.AlwaysUseRelay || len(defaults.RelayServers) != 0 {
 		t.Fatalf("unexpected defaults: %+v", defaults)
 	}
+	if defaults.SingleBandwidth != 128 || defaults.TotalBandwidth != 1024 || defaults.MaxFrameSize != 65536 {
+		t.Fatalf("unexpected original-compatible defaults: %+v", defaults)
+	}
 	if _, err := os.Stat("config.toml"); !os.IsNotExist(err) {
 		t.Fatal("unexpected config file")
 	}

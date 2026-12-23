@@ -43,7 +43,7 @@ func (m *monitor) startUDP(ctx context.Context) error {
 		payload := append([]byte(nil), buffer[:n]...)
 		writer, err := GetWriter(remote.String(), udp)
 		if err != nil {
-			writer = &Writer{_type: udp, uConn: conn, addr: remote}
+			writer = &Writer{_type: udp, uConn: conn, addr: remote, listenPort: m.listenPort}
 			addWriter(remote.String(), udp, writer)
 		}
 		m.call(payload, writer)
