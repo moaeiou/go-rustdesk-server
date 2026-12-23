@@ -140,7 +140,7 @@ func deriveSubkey(key [32]byte, direction byte, advertised, picked uint32, initi
 	binary.LittleEndian.PutUint32(advertisedBytes[:], advertised)
 	binary.LittleEndian.PutUint32(pickedBytes[:], picked)
 	for _, part := range [][]byte{
-		[]byte(keyExchangeSplitContext), []byte{direction},
+		[]byte(keyExchangeSplitContext), {direction},
 		advertisedBytes[:], pickedBytes[:], initiator, responder,
 	} {
 		_, _ = hash.Write(part)

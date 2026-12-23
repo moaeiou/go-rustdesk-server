@@ -6,7 +6,7 @@ import (
 )
 
 func DecodeHead(src []byte) (uint, uint, error) {
-	if src == nil || len(src) == 0 {
+	if len(src) == 0 {
 		return 0, 0, errors.New("nil")
 	}
 	headLen := uint((src[0] & 0x3) + 1)
