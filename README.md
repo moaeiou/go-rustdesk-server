@@ -8,6 +8,8 @@
 
 ## ✨ 功能
 
+本项目已停止维护，因为我找到了更好的替代方案：<https://github.com/pepedd864/open-remote>
+
 - 🩺 **专为消除原版 RustDesk Server 编译时带来的高血压而设计**
 - 🚫 已完全移除 Docker 支持、`api_server` 和 WebUI
 - ⚡ 纯粹、轻量，下载后即可运行
