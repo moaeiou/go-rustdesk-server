@@ -43,7 +43,7 @@ func RendezvousMessagePunchHoleRequest(req *protocol.PunchHoleRequest, writer *t
 	requesterIP := writer.GetAddr().GetIP()
 	requesterIsLAN := network.OnLocalSubnet(requesterIP)
 	natType, sameIntranet := punchRoute(req.GetNatType(), transport.Config.AlwaysUseRelay,
-		writer.IsWebSocket(), peerIsLAN, requesterIsLAN, requesterIP, peer.IP, req.GetUdpPort())
+		writer.IsWebSocket(), peerIsLAN, requesterIsLAN, requesterIP, peer.IP)
 	if req.GetForceRelay() {
 		sameIntranet = false
 		natType = protocol.NatType_SYMMETRIC
@@ -60,8 +60,7 @@ func RendezvousMessagePunchHoleRequest(req *protocol.PunchHoleRequest, writer *t
 		offer = "client default"
 	}
 	requester := writer.GetAddrStr()
-	msg := punchMessage(req, requester, peerRelay, natType, sameIntranet)
-	ph, _ := msg.(*protocol.PunchHole)
+	ph := punchMessage(req, requester, peerRelay, natType)
 	var udp *udpExpectation
 	if ph.GetUdpPort() != 0 {
 		udp = &udpExpectation{id: peer.ID, ip: peer.IP, socket: ph.SocketAddr}
@@ -76,6 +75,10 @@ func RendezvousMessagePunchHoleRequest(req *protocol.PunchHoleRequest, writer *t
 			ph.UdpPort = 0
 		}
 	}
+	var msg protoreflect.ProtoMessage = ph
+	if sameIntranet {
+		msg = localProbeMessage(ph)
+	}
 	if first {
 		defer msgNotifier.cancel(requester, pending)
 	}
@@ -89,9 +92,8 @@ func RendezvousMessagePunchHoleRequest(req *protocol.PunchHoleRequest, writer *t
 	if !first {
 		return nil
 	}
-	localProbe, _ := msg.(*protocol.FetchLocalAddr)
 	var fallback <-chan time.Time
-	if localProbe != nil {
+	if sameIntranet {
 		timer := time.NewTimer(localProbeTimeout)
 		defer timer.Stop()
 		fallback = timer.C
@@ -106,9 +108,9 @@ wait:
 			break wait
 		case <-fallback:
 			fallback = nil
-			// A late LAN response and the relay response share one reply slot.
-			msg = localFallback(localProbe)
-			transport.Info("No local address after %s, requesting relay id=%s requester=%s", localProbeTimeout, peer.ID, requester)
+			// A late LAN response and the punch response share one reply slot.
+			msg = ph
+			transport.Info("No local address after %s, retrying id=%s requester=%s nat=%s udp=%t", localProbeTimeout, peer.ID, requester, ph.NatType, ph.UdpPort != 0)
 		case refreshed := <-pending.refresh:
 			peerWriter = refreshed
 			transport.Debug("Retry after UDP registration id=%s requester=%s", peer.ID, requester)
@@ -165,14 +167,12 @@ wait:
 }
 
 // Match hbbs: the address family used for registration does not determine NAT type.
-func punchRoute(nat protocol.NatType, alwaysRelay, websocket, peerLAN, requesterLAN bool, requesterIP, peerIP string, udpPort int32) (protocol.NatType, bool) {
+func punchRoute(nat protocol.NatType, alwaysRelay, websocket, peerLAN, requesterLAN bool, requesterIP, peerIP string) (protocol.NatType, bool) {
 	if alwaysRelay || peerLAN != requesterLAN {
 		nat = protocol.NatType_SYMMETRIC
 	}
-	// Preserve hbbs routing for known LANs. For inferred neighbors only
-	// probe the TCP leg, leaving an independent UDP attempt available.
 	local := !websocket && (peerLAN && requesterLAN || requesterIP == peerIP ||
-		!alwaysRelay && udpPort == 0 && lanNeighbors(requesterIP, peerIP))
+		!alwaysRelay && lanNeighbors(requesterIP, peerIP))
 	return nat, local
 }
 
@@ -215,22 +215,16 @@ func relayReplyAddress(echoed, selected string) string {
 	return echoed
 }
 
-func localFallback(local *protocol.FetchLocalAddr) *protocol.PunchHole {
-	return &protocol.PunchHole{
-		SocketAddr: local.SocketAddr, RelayServer: local.RelayServer,
-		NatType: protocol.NatType_SYMMETRIC, ForceRelay: true,
-	}
+// Keep the same correlation bytes for the probe and its fallback.
+func localProbeMessage(ph *protocol.PunchHole) *protocol.FetchLocalAddr {
+	return &protocol.FetchLocalAddr{SocketAddr: ph.SocketAddr, RelayServer: ph.RelayServer}
 }
 
-func punchMessage(req *protocol.PunchHoleRequest, requester, relay string, nat protocol.NatType, local bool) protoreflect.ProtoMessage {
+func punchMessage(req *protocol.PunchHoleRequest, requester, relay string, nat protocol.NatType) *protocol.PunchHole {
 	socket := protocol.EncodeAddr(requester)
-	if local {
-		// Match hbbs: request the local listener without starting a parallel IPv6 punch.
-		return &protocol.FetchLocalAddr{SocketAddr: socket, RelayServer: relay}
-	}
 	// SDP contains interface addresses and requires encrypted signalling.
-	ph := &protocol.PunchHole{SocketAddr: socket, RelayServer: relay, NatType: nat, ForceRelay: req.ForceRelay}
-	if req.ForceRelay || transport.Config.AlwaysUseRelay {
+	ph := &protocol.PunchHole{SocketAddr: socket, RelayServer: relay, NatType: nat, ForceRelay: req.ForceRelay || transport.Config.AlwaysUseRelay}
+	if ph.ForceRelay {
 		return ph
 	}
 	ph.SocketAddrV6 = ipv6Candidate(req.SocketAddrV6)

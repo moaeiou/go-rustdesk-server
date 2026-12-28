@@ -31,7 +31,7 @@ func TestPunchRoute(t *testing.T) {
 		{"websocket", v4, v4, false, true, false, false, direct, direct, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			nat, local := punchRoute(tc.input, tc.force, tc.ws, tc.peerLAN, tc.requesterLAN, tc.from, tc.to, 0)
+			nat, local := punchRoute(tc.input, tc.force, tc.ws, tc.peerLAN, tc.requesterLAN, tc.from, tc.to)
 			if nat != tc.want || local != tc.local {
 				t.Fatalf("got NAT %v local %v, want %v %v", nat, local, tc.want, tc.local)
 			}
@@ -118,20 +118,19 @@ func TestPunchExtensions(t *testing.T) {
 	const from = "192.0.2.1:44100"
 	v6 := protocol.EncodeAddr("[2001:db8::1]:54321")
 	req := &protocol.PunchHoleRequest{SocketAddrV6: v6, WebrtcSdpOffer: "private offer", UdpPort: 40000}
-	ph := punchMessage(req, from, "", protocol.NatType_ASYMMETRIC, false).(*protocol.PunchHole)
+	ph := punchMessage(req, from, "", protocol.NatType_ASYMMETRIC)
 	if !bytes.Equal(ph.SocketAddrV6, v6) || ph.WebrtcSdpOffer != "" || ph.UdpPort != 0 {
 		t.Fatal("missing v6, plaintext SDP or unobserved UDP mapping")
 	}
-	local := punchMessage(req, from, "", protocol.NatType_ASYMMETRIC, true).(*protocol.FetchLocalAddr)
+	local := localProbeMessage(ph)
 	if len(local.SocketAddrV6) != 0 || protocol.DecodeAddr(local.SocketAddr) != from {
 		t.Fatal("expected hbbs local address request without IPv6 punch")
 	}
-	fallback := localFallback(local)
-	if !fallback.ForceRelay || fallback.NatType != protocol.NatType_SYMMETRIC || !bytes.Equal(fallback.SocketAddr, local.SocketAddr) || fallback.RelayServer != local.RelayServer {
-		t.Fatal("fallback must request relay for the same pending connection")
+	if ph.ForceRelay || ph.NatType != protocol.NatType_ASYMMETRIC || !bytes.Equal(ph.SocketAddr, local.SocketAddr) || ph.RelayServer != local.RelayServer || !bytes.Equal(ph.SocketAddrV6, v6) {
+		t.Fatal("LAN probe must preserve the direct punch fallback")
 	}
 	req.ForceRelay = true
-	ph = punchMessage(req, from, "", protocol.NatType_SYMMETRIC, false).(*protocol.PunchHole)
+	ph = punchMessage(req, from, "", protocol.NatType_SYMMETRIC)
 	if !ph.ForceRelay || ph.UdpPort != 0 || len(ph.SocketAddrV6) > 0 {
 		t.Fatal("forced relay offered direct endpoints")
 	}
@@ -211,11 +210,8 @@ func TestDualStackNeighbors(t *testing.T) {
 		{netip.MustParsePrefix("192.0.2.1/32"), netip.MustParsePrefix("2001:db8::/64")},
 		{netip.MustParsePrefix("192.0.2.2/32"), netip.MustParsePrefix("2001:db8:1::/64")},
 	}
-	for _, port := range []int32{0, 43210} {
-		_, local := punchRoute(protocol.NatType_ASYMMETRIC, false, false, false, false, "2001:db8::42", "192.0.2.1", port)
-		if local != (port == 0) {
-			t.Fatalf("mixed family port=%d local=%t", port, local)
-		}
+	if _, local := punchRoute(protocol.NatType_ASYMMETRIC, false, false, false, false, "2001:db8::42", "192.0.2.1"); !local {
+		t.Fatal("configured dual-stack neighbors should probe LAN")
 	}
 	for _, tc := range []struct {
 		a, b string
