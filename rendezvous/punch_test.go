@@ -228,3 +228,22 @@ func TestDualStackNeighbors(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalProbePreservesUDPAttempt(t *testing.T) {
+	if useLocalProbe(true, &protocol.PunchHole{UdpPort: 54321}) || !useLocalProbe(true, &protocol.PunchHole{}) || useLocalProbe(false, &protocol.PunchHole{}) {
+		t.Fatal("only the LAN TCP attempt should probe local addresses")
+	}
+}
+
+func TestUnansweredPunchFallback(t *testing.T) {
+	ph := &protocol.PunchHole{SocketAddr: protocol.EncodeAddr("[2001:db8::2]:12345"), RelayServer: "relay.example", NatType: protocol.NatType_ASYMMETRIC, SocketAddrV6: []byte{1}}
+	got := unansweredPunchFallback(ph)
+	if got == nil || !got.ForceRelay || got.NatType != protocol.NatType_SYMMETRIC || !bytes.Equal(got.SocketAddr, ph.SocketAddr) || got.RelayServer != ph.RelayServer || len(got.SocketAddrV6) != 0 || ph.ForceRelay {
+		t.Fatalf("bad relay fallback: %v", got)
+	}
+	for _, skip := range []*protocol.PunchHole{got, {UdpPort: 12345}, {ForceRelay: true}, {NatType: protocol.NatType_SYMMETRIC}} {
+		if unansweredPunchFallback(skip) != nil {
+			t.Fatal("duplicate relay attempt")
+		}
+	}
+}

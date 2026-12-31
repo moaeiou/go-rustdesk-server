@@ -73,6 +73,7 @@ func RendezvousMessageRequestRelay(req *protocol.RequestRelay, writer *transport
 		transport.Error("Relay refused id=%s: %q", req.Id, response.GetRefuseReason())
 		return &protocol.RelayResponse{RefuseReason: response.GetRefuseReason()}
 	}
+	transport.Info("Relay acknowledged session=%s requester=%s requester_relay=%q peer_relay=%q", transport.RelaySessionID(req.Uuid), requester, req.RelayServer, peerRelay)
 	return relayForRequester(response, relayAddress, peer)
 }
 

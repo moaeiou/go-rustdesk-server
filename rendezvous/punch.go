@@ -13,6 +13,20 @@ import (
 // Give a local listener time to reply before the client's first 3s retry.
 const localProbeTimeout = 650 * time.Millisecond
 
+// Leave time for the peer to establish a relay before the first 3s retry.
+const relayFallbackDelay = 1500 * time.Millisecond
+
+func unansweredPunchFallback(ph *protocol.PunchHole) *protocol.PunchHole {
+	// The parallel UDP attempt must not start a second relay session.
+	if ph.ForceRelay || ph.UdpPort != 0 || ph.NatType == protocol.NatType_SYMMETRIC {
+		return nil
+	}
+	return &protocol.PunchHole{
+		SocketAddr: ph.SocketAddr, RelayServer: ph.RelayServer,
+		NatType: protocol.NatType_SYMMETRIC, ForceRelay: true,
+	}
+}
+
 func RendezvousMessagePunchHoleRequest(req *protocol.PunchHoleRequest, writer *transport.Writer) protoreflect.ProtoMessage {
 	res := &protocol.PunchHoleResponse{}
 	if !protocol.ValidPeerID(req.GetId()) {
@@ -62,7 +76,10 @@ func RendezvousMessagePunchHoleRequest(req *protocol.PunchHoleRequest, writer *t
 	requester := writer.GetAddrStr()
 	ph := punchMessage(req, requester, peerRelay, natType)
 	var udp *udpExpectation
+	// FetchLocalAddr cannot carry the verified UDP mapping. Keep the
+	// UDP attempt independent of the TCP attempt's LAN probe.
 	if ph.GetUdpPort() != 0 {
+		route = "udp"
 		udp = &udpExpectation{id: peer.ID, ip: peer.IP, socket: ph.SocketAddr}
 	}
 	transport.Info("Connection request id=%s requester=%s peer=%s route=%s relay=%q version=%.48q nat=%s force_relay=%t udp=%t", req.Id, requester, peer.IP, route, offer, req.Version, req.NatType, req.ForceRelay, udp != nil)
@@ -75,8 +92,9 @@ func RendezvousMessagePunchHoleRequest(req *protocol.PunchHoleRequest, writer *t
 			ph.UdpPort = 0
 		}
 	}
+	probeLocal := useLocalProbe(sameIntranet, ph)
 	var msg protoreflect.ProtoMessage = ph
-	if sameIntranet {
+	if probeLocal {
 		msg = localProbeMessage(ph)
 	}
 	if first {
@@ -93,10 +111,17 @@ func RendezvousMessagePunchHoleRequest(req *protocol.PunchHoleRequest, writer *t
 		return nil
 	}
 	var fallback <-chan time.Time
-	if sameIntranet {
+	if probeLocal {
 		timer := time.NewTimer(localProbeTimeout)
 		defer timer.Stop()
 		fallback = timer.C
+	}
+	var relayDeadline <-chan time.Time
+	relayProbe := unansweredPunchFallback(ph)
+	if relayProbe != nil {
+		timer := time.NewTimer(relayFallbackDelay)
+		defer timer.Stop()
+		relayDeadline = timer.C
 	}
 	var result notifyResult
 	timeout := time.NewTimer(signalingTimeout)
@@ -106,6 +131,11 @@ wait:
 		select {
 		case result = <-pending.result:
 			break wait
+		case <-relayDeadline:
+			relayDeadline = nil
+			fallback = nil
+			msg = relayProbe
+			transport.Info("No punch reply after %s, requesting relay id=%s requester=%s", relayFallbackDelay, peer.ID, requester)
 		case <-fallback:
 			fallback = nil
 			// A late LAN response and the punch response share one reply slot.
@@ -159,6 +189,11 @@ wait:
 		}
 		reply := relayForRequester(relay, relayAddress, peer)
 		if reply.GetRefuseReason() == "" {
+			// Only a ready relay session has no later RequestRelay that
+			// must echo the peer's original advertised address.
+			if reply.Uuid != "" {
+				reply.RelayServer = writer.RequesterRelay(reply.RelayServer)
+			}
 			logRelayTarget(requester, reply.RelayServer, reply.Uuid)
 		}
 		return reply
@@ -213,6 +248,10 @@ func relayReplyAddress(echoed, selected string) string {
 		return selected
 	}
 	return echoed
+}
+
+func useLocalProbe(local bool, ph *protocol.PunchHole) bool {
+	return local && ph.GetUdpPort() == 0
 }
 
 // Keep the same correlation bytes for the probe and its fallback.

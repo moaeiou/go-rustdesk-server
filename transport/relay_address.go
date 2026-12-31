@@ -66,3 +66,33 @@ func normalizeRelayAddress(value string) string {
 	}
 	return net.JoinHostPort(value, strconv.Itoa(PortRelay))
 }
+
+// RequesterRelay handles a peer reporting this server's other IP family.
+// Only substitute a locally owned endpoint on the built-in relay port.
+func (w *Writer) RequesterRelay(echo string) string {
+	if len(Config.RelayServers) != 0 || w.tConn == nil || w.IsWebSocket() {
+		return echo
+	}
+	local, ok := w.tConn.LocalAddr().(*net.TCPAddr)
+	target, err := netip.ParseAddrPort(echo)
+	if !ok || err != nil || int(target.Port()) != PortRelay {
+		return echo
+	}
+	return localRelayAddress(local.AddrPort().Addr().Unmap(), target, net.InterfaceAddrs)
+}
+
+func localRelayAddress(ip netip.Addr, target netip.AddrPort, interfaces func() ([]net.Addr, error)) string {
+	echo := target.String()
+	if !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.Is4() == target.Addr().Unmap().Is4() {
+		return echo
+	}
+	addrs, err := interfaces()
+	if err == nil {
+		for _, addr := range addrs {
+			if n, ok := addr.(*net.IPNet); ok && n.IP.Equal(net.IP(target.Addr().AsSlice())) {
+				return netip.AddrPortFrom(ip, target.Port()).String()
+			}
+		}
+	}
+	return echo
+}
